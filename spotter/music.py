@@ -52,3 +52,58 @@ def choose_window(track, length=60.0, from_start=False):
     drop_beat = int(round((track["drop"] - start) / beat / 4)) * 4
     return dict(file=track["file"], start=round(float(start), 4), duration=round(n * float(beat), 6),
                 bpm=60.0 / float(beat), n_beats=n, drop_beat=max(0, min(drop_beat, n)))
+
+
+def accents(path, start, beat, n_beats, sub=2):
+    """Beat analyzer: what the music actually does at each grid slot (beats and eighths).
+    Percussive part only (HPSS) → kick (low band) and snare/clap (mid-high band) onset strength,
+    sampled ±35 ms around each slot, normalised 0..1. Returns per-slot dicts + a combined `hit` weight
+    (strong kick/snare/downbeat ≈ 1, quiet off-beat ≈ 0) that sync uses to place drives on real hits."""
+    import json
+    from hashlib import sha1
+    from pathlib import Path
+
+    import librosa
+
+    from . import config as C
+    key = Path(C.CACHE) / f"accents_{sha1(f'{path}{start:.4f}{beat:.6f}{n_beats}{sub}'.encode()).hexdigest()[:12]}.json"
+    if key.exists():
+        return json.loads(key.read_text())
+    sr, hop = 22050, 256
+    y, _ = librosa.load(path, sr=sr, mono=True, offset=max(0.0, start - 0.2), duration=n_beats * beat + 0.6)
+    pad = start - max(0.0, start - 0.2)
+    _, yp = librosa.effects.hpss(y)
+    S = np.abs(librosa.stft(yp, hop_length=hop))
+    f = librosa.fft_frequencies(sr=sr)
+
+    def band(lo, hi):
+        e = np.maximum(0, np.diff(np.log1p(S[(f >= lo) & (f < hi)]).sum(0), prepend=0))
+        return e / (np.percentile(e, 98) + 1e-9)
+    kick, snare, full = band(30, 150), band(1500, 6000), band(30, 11000)
+    out, w = [], max(1, int(0.035 * sr / hop))
+    for k in range(n_beats * sub):
+        t = k * beat / sub
+        i = int((t + pad) * sr / hop)
+        sl = slice(max(0, i - w), i + w + 1)
+        kk, ss, ff = (float(np.clip(x[sl].max(), 0, 1)) if len(x[sl]) else 0.0 for x in (kick, snare, full))
+        pos = k % (4 * sub)
+        metric = 1.0 if pos == 0 else 0.8 if pos % sub == 0 and pos // sub == 2 else 0.6 if pos % sub == 0 else 0.3
+        hit = float(np.clip(0.45 * max(kk, ss) + 0.25 * ff + 0.30 * metric, 0, 1))
+        out.append(dict(t=round(t, 4), kick=round(kk, 2), snare=round(ss, 2), full=round(ff, 2), hit=round(hit, 3)))
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text(json.dumps(out))
+    return out
+
+
+def beat_map(acc, sub=2, bars_per_line=2):
+    """Compact text view: one char per eighth. K kick · S snare · X both · + accent · . quiet. '|' = bar."""
+    lines, row = [], ""
+    for k, a in enumerate(acc):
+        if k % (4 * sub) == 0:
+            if k and (k // (4 * sub)) % bars_per_line == 0:
+                lines.append(row)
+                row = ""
+            row += f"{k // sub:>3} |"
+        kk, ss = a["kick"] > 0.45, a["snare"] > 0.45
+        row += "X" if kk and ss else "K" if kk else "S" if ss else "+" if a["full"] > 0.4 else "."
+    return lines + [row]
