@@ -197,3 +197,23 @@ Always edit `edl.json` and re-render; never re-run analysis for a revision. Afte
 3. Pose-centered vertical crop, grading, stabilization, slow-mo
 4. Contact sheet + report + revision loop
 5. Optional: export the EDL as FCPXML for DaVinci Resolve or Final Cut Pro
+
+## As built (deviations from the original design)
+- **Length is free:** `--length 20|45s|2m|1:30`. The clip budget scales at about 30 per minute, and the intro scales to 15% of the length.
+- **Exercise labels drive selection:** `exercises` proposes sets automatically. Manual `label` / `skip` entries override them, and once labels exist only labelled footage is used. Different weights get different names. Back-facing sets are dropped (`SKIP_BACK`).
+- **Frame-accurate reps replace window centring:** per labelled range, pose runs on every frame. The working joint (hip / elbow / knee) splits reps into start, drive and top, and grind is a slower-than-median concentric phase. Clips enter at rep start with the drive on a beat.
+- **Arc:** intro → build → 1-beat burst → hero **held** on the drop (8 beats) → fast peak → breather → slow-mo + final. Cuts are not dense right on the drop.
+- **Speed and fx policy:** heroes get a ramp (1× → 0.5× through drive and lockout → 1×) or 0.5×; rowing and carries play at 1.25–1.5×. Effects are freeze, rewind and punch, timed so `source_span == beats × beat`. The invariant becomes "source span (speed, ramp, fx) equals beats × beat".
+- **Weighted rules:** variety and same-source gaps are costs, not hard walls. Coverage bonus: every labelled exercise appears.
+- **Self-review:** `plan` runs `check` and auto-swaps flagged clips (`missed-drive`, `dead-lead-in`, `static-cut`, `tiny`, `edge`, `low-vis`, `exposure-jump`).
+- **Grade:** correct (subject exposure from the pose bbox, floor white balance) → match (shared subject target) → look by colour range (skin protected) → finish (vignette, grain, edge fades). Looks: clean, film, moody, golden.
+- **Text:** big titles composited behind the athlete using MediaPipe segmentation, with a staggered letter rise and slow push-in. `Kicker|Word` adds a small line above. Inks are charcoal and bone. Drawn with Pillow; ffmpeg `drawtext` is not required.
+- **Scene detection:** runs on the 10 fps sampled frames (PySceneDetect `ContentDetector`, with a histogram fallback) rather than a second full decode.
+- **Not implemented:** RIFE (slow-mo of 30 fps footage uses `minterpolate`), FCPXML export, vidstab when the ffmpeg build lacks it.
+- **Pipeline (as built):** analyse (music and workout) → story map → plan → edit → review and fix.
+- **Beat analyzer** (`music.accents`): runs HPSS to isolate the percussive part, then measures kick (30–150 Hz) and snare (1.5–6 kHz) onset strength at each eighth, ±35 ms, normalised. Each slot gets a `hit` weight: kick and snare plus metric position, with the downbeat strongest. Cached per music window. `beats` prints the map.
+- **Story map** (`story.py`, stored as `edl.story`): refines cuts within a section ±1 beat onto stronger hits, never moving the drop. Per slot it records density, punch and syncopation, which give an intensity target, a tempo (fast/normal/slow), an fx with a musical reason, and a text slot (title or payoff). The planner consumes these intents.
+- **Big moments:** hero, final and title slots prefer compound lifts (`config.COMPOUND`) over isolation work (`config.ISOLATION`). The title prefers wide shots.
+- **Sync** (`sync.py`): events are rep drives from the motion cache, or frame-difference motion peaks when the clip has no reps. On every save, each clip's in-point and speed (±12%) are searched to maximise the music hit weight under its drives. Pinned moments may move ≤0.15 s at fixed speed. `check` shows `sync` (drives on the grid) and `hit` (mean strength), plus the `off-beat` flag.
+- **Editor tools added:** `insert`/`moment` (pinned exact moments), `set --absorb`, `set --frame-y`, `use` (switch runs). The finish uses a hand-drawn athlete-centred vignette overlay (ffmpeg's vignette blackens corners when moved off-centre). The last clip fades over 0.25 s.
+- **Known limits:** sync aligns the peak of each movement, not the whole movement. Story tempo decisions are rule-based thresholds on the beat analyzer.
