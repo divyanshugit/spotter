@@ -83,8 +83,12 @@ def load_run():
     return d, E.load(d / "edl.json"), json.loads((d / "candidates.json").read_text())
 
 
-def save_run(d, edl):
+def save_run(d, edl, sync=True):
     from .review import report
+    if sync:                                        # every save: drives land on the beat, not just the cuts
+        from .sync import apply
+        for line in apply(edl):
+            print(line)
     E.save(edl, d / "edl.json")
     report(edl, d / "report.md")
 
@@ -168,7 +172,10 @@ def cmd_plan(a):
     if mw["duration"] < a.length - 2:
         print(f"note: track only allows {mw['duration']:.0f}s from there (asked {a.length:.0f}s); "
               "use --from-start or a longer track")
-    edl = plan(pool, mw, a.format)
+    from .music import accents, beat_map
+    bl = 60.0 / mw["bpm"]
+    acc = accents(mw["file"], mw["start"], bl, mw["n_beats"])           # beat analyzer, before planning
+    edl = plan(pool, mw, a.format, acc=acc, title=a.title)
     from .revise import autofix
     for line in autofix(edl, pool):                 # self-review: measured flags get fixed before you see it
         print("auto-fix:", line)
@@ -241,6 +248,47 @@ def cmd_set(a):
     changed = set_clip(edl, a.n, a.beats, a.speed, a.move, a.zoom, a.text, a.text_style, a.ramp, a.fx, a.text_ink, a.frame_y, a.absorb)
     save_run(d, edl)
     summary(d, edl, changed)
+
+
+def cmd_beats(a):
+    from .music import beat_map
+    from .sync import edl_accents
+    _, edl, _ = load_run()
+    m = edl["music"]
+    print(f"{m['bpm']:.1f} BPM · drop at beat {m['drop_beat']} · K kick  S snare  X both  + accent  . quiet")
+    cuts = {round(c["timeline_start"] / E.beat_len(edl)): c["id"] for c in edl["clips"]}
+    for line in beat_map(edl_accents(edl)):
+        print(line)
+    print("cuts at beats: " + "  ".join(f"{b}→#{n}" for b, n in sorted(cuts.items())))
+
+
+def cmd_use(a):
+    out = Path(C.OUTPUT)
+    runs = sorted(p.name for p in out.iterdir() if p.is_dir() and (p / "edl.json").exists())
+    if not a.run:
+        cur = (out / "current").read_text().strip() if (out / "current").exists() else ""
+        for r in runs[-15:]:
+            print(("* " if r == cur else "  ") + r)
+        return
+    if a.run not in runs:
+        sys.exit(f"no run {a.run}")
+    (out / "current").write_text(a.run)
+    print("current run:", a.run)
+
+
+def cmd_story(a):
+    from .story import lines
+    _, edl, _ = load_run()
+    if not edl.get("story"):
+        print("no story map in this run (planned before the story step); re-plan to get one")
+        return
+    for line in lines(edl["story"], edl["clips"]):
+        print(line)
+
+
+def cmd_sync(a):
+    d, edl, _ = load_run()
+    save_run(d, edl)
 
 
 def cmd_check(a):
@@ -373,6 +421,7 @@ def main(argv=None):
         s.add_argument("--length", type=parse_length, default=C.LENGTH, help="e.g. 45, 90s, 2m, 1:30")
         s.add_argument("--format", choices=list(C.SIZES), default=C.FORMAT)
         s.add_argument("--from-start", action="store_true", help="start the song from the beginning")
+        s.add_argument("--title", default=None, help='"Kicker|Word/Payoff", e.g. "Here\'s to|Sunday/Slowburn"')
         s.set_defaults(f=f)
     for name in ("render", "preview"):
         s = sub.add_parser(name)
@@ -397,6 +446,12 @@ def main(argv=None):
     s.set_defaults(f=cmd_look)
     sub.add_parser("cuts", help="before|after frame pair for every cut").set_defaults(f=cmd_cuts)
     sub.add_parser("sets", help="thumbnail per detected set across all videos").set_defaults(f=cmd_sets)
+    sub.add_parser("beats", help="beat analyzer: kick/snare map of the music window + cut points").set_defaults(f=cmd_beats)
+    u = sub.add_parser("use", help="list runs / switch the current run")
+    u.add_argument("run", nargs="?")
+    u.set_defaults(f=cmd_use)
+    sub.add_parser("story", help="story map: what each music moment needs vs the shot chosen").set_defaults(f=cmd_story)
+    sub.add_parser("sync", help="re-time clips so every drive lands on a beat").set_defaults(f=cmd_sync)
     sub.add_parser("check", help="measured per-clip facts + flags").set_defaults(f=cmd_check)
     sub.add_parser("timeline", help="PNG: music energy vs cuts and effort").set_defaults(f=cmd_timeline)
     s = sub.add_parser("strip", help="6 frames of one clip with pose overlay")

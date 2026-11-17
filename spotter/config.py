@@ -44,3 +44,7 @@ INPUT = "input"
 OUTPUT = "output"
 POSE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
                   "pose_landmarker_full/float16/latest/pose_landmarker_full.task")
+
+# Hero / final shots should be big compound lifts, not isolation work (a curl never closes a film)
+COMPOUND = ("deadlift", "squat", "bench", "clean", "snatch", "jerk", "press", "row", "thruster", "carry")
+ISOLATION = ("curl", "raise", "extension", "fly", "kickback", "shrug")

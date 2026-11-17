@@ -124,3 +124,42 @@ def test_fx_keep_timing(fx):
     set_inout(c, bl)
     assert abs(source_span(c, bl) - c["beats"] * bl) < 2e-3
     assert [p for p in E.problems(edl) if "exercise" not in p and "source" not in p] == []
+
+
+def test_sync_puts_drives_on_beats(monkeypatch):
+    from spotter import sync
+    bl = 0.4
+    clip = dict(source="x", beats=4, speed=1.0, peak=10.0, bounds=[8.0, 14.0], limit=[0.0, 20.0],
+                **{"in": 9.93, "out": 9.93 + 1.6})
+    ev = [10.25, 10.65]                                   # drives 0.4 s apart, phase off the grid
+    monkeypatch.setattr(sync, "events", lambda c: ev)
+    assert sync.score(clip, bl, ev)[0] == 0
+    assert sync.optimize(clip, bl)
+    h, m, _, _ = sync.score(clip, bl, ev)
+    assert h == 2 and m == 0
+    assert abs((clip["out"] - clip["in"]) / clip["speed"] - 1.6) < 1e-6   # timeline length unchanged
+
+
+def _acc(n_beats, strong=()):
+    acc = [dict(t=k * 0.2, kick=0.0, snare=0.0, full=0.1, hit=0.2) for k in range(n_beats * 2)]
+    for b in strong:
+        acc[b * 2].update(kick=1.0, full=1.0, hit=1.0)
+    return acc
+
+
+def test_story_moves_cuts_onto_hits_but_never_the_drop():
+    from spotter.story import refine_cuts
+    slots = [(4, 1.0, "build"), (4, 1.0, "build"), (8, 0.5, "hero")]
+    out = refine_cuts(slots, _acc(16, strong=(5,)), drop=8)
+    assert [s[0] for s in out] == [5, 3, 8]                 # cut moved from beat 4 to the kick on beat 5
+    assert sum(s[0] for s in out) == 16 and out[2][0] == 8   # drop (beat 8) untouched
+
+
+def test_story_intents_title_payoff_and_tempo():
+    from spotter.story import intents
+    slots = [(8, 1.0, "intro"), (4, 1.0, "peak"), (8, 0.5, "hero"), (4, 1.0, "final")]
+    acc = _acc(24, strong=range(8, 12))
+    its = intents(slots, acc, drop=12)
+    assert its[0]["text"] == "title" and its[2]["text"] == "payoff"
+    assert its[1]["tempo"] == "fast" and its[2]["tempo"] == "slow"
+    assert its[2]["fx"] == "freeze"

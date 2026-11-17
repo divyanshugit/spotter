@@ -89,13 +89,18 @@ def targets(slots):
 FAST = {"rowing": 1.5, "farmers carry": 1.4}          # rhythmic movement reads as tempo when sped up
 
 
-def speed_policy(sec, cand, slot_speed):
+def speed_policy(sec, cand, slot_speed, tempo=None):
     """Speed is an editing decision: (speed, ramp?).
     Heavy verified reps on the drop / finale → slow-mo ramp; rhythmic work in high-energy
-    sections → fast; form-driven lifts in the build → real time."""
+    sections → fast; form-driven lifts in the build → real time. With a story intent, the music decides:
+    tempo 'fast' (busy, syncopated drums) speeds rhythmic work, 'slow' (open bars) slows a lift."""
     ex, rep = cand.get("exercise"), cand.get("rep")
     if sec in ("hero", "final") and rep and ex not in FAST:
         return 1.0, True
+    if tempo == "fast" and ex in FAST:
+        return FAST[ex], False
+    if tempo == "slow" and slot_speed >= 1 and ex not in FAST and cand.get("fps", 30) >= 50:
+        return 0.5, False
     if slot_speed < 1:
         return (0.5, False) if ex not in FAST else (1.0, False)
     if sec in ("burst", "peak") and ex in FAST:
@@ -136,8 +141,19 @@ def ok(c, i, assigned, pool, slots, bl, relax):
     return True
 
 
+def lift_class(c):
+    ex = (c.get("exercise") or "").lower()
+    if any(k in ex for k in C.ISOLATION):
+        return -1
+    return 1 if any(k in ex for k in C.COMPOUND) and "rowing" not in ex else 0
+
+
 def cost(c, pct, target, sec, speed):
     must = 10.0 if c.get("must") else 0.0
+    if sec in HERO:                                   # big moments belong to big compound lifts
+        must += 0.5 * lift_class(c)
+    elif sec == "intro":                              # the title shot: wide, open background, not a curl
+        must += 1.0 * min(lift_class(c), 0) - (0.3 if c.get("size") == "wide" else 0.0)
     grind = (c.get("rep") or {}).get("grind", 0)
     if sec == "hero":
         return -(c.get("effort", 0) + c.get("framing", 0) + c["score"] + 0.8 * grind) - must - (0.3 if speed < 1 and c["fps"] >= 50 else 0)
@@ -155,10 +171,10 @@ def source_penalty(c, i, assigned, pool):
     return 0.3 * near.count(c["source"]) + 0.06 * used.count(c["source"]) + 0.05 * ex.count(c.get("exercise")) + cover
 
 
-def select(pool, slots, bl):
+def select(pool, slots, bl, tg=None):
     acts = np.array([c["activity"] for c in pool])
     pct = acts.argsort().argsort() / max(1, len(pool) - 1)
-    tg, assigned = targets(slots), [None] * len(slots)
+    tg, assigned = tg or targets(slots), [None] * len(slots)
     heroes = [i for i, s in enumerate(slots) if s[2] == "hero"]
     order = heroes[:1] + [i for i, s in enumerate(slots) if s[2] == "final"] + heroes[1:]
     order += [i for i in range(len(slots)) if i not in order]
@@ -179,6 +195,35 @@ def select(pool, slots, bl):
         if assigned[i] is None:
             raise RuntimeError("ran out of candidates; try a shorter --length")
     return assigned
+
+
+def fx_from_story(clips, its, bl):
+    """Effects decided by the story map (each with a musical reason)."""
+    for c, it in zip(clips, its):
+        fx = it.get("fx")
+        if fx == "freeze":
+            c["fx"] = {"freeze": 1}
+        elif fx == "punch":
+            c["fx"] = {"punch": round(bl * (c["beats"] // 2), 3)}
+        elif fx == "rewind" and c.get("exercise") not in FAST and not c.get("ramp"):
+            c["fx"] = {"rewind": True}
+        if c.get("fx"):
+            set_inout(c, bl)
+    return clips
+
+
+def titles(clips, its, title):
+    """'Kicker|Word/Payoff' → title on the first readable shot, payoff word on the drop hero."""
+    if not title:
+        return clips
+    head, _, payoff = title.partition("/")
+    for c, it in zip(clips, its):
+        if it.get("text") == "title" and head:
+            c["text"], c["text_style"] = head, "title"
+            head = None
+        elif it.get("text") == "payoff" and payoff:
+            c["text"], c["text_style"] = payoff, "title"
+    return clips
 
 
 def fx_policy(clips, bl):
@@ -215,18 +260,30 @@ def punch_ins(clips):
     return clips
 
 
-def plan(pool, music, fmt=C.FORMAT, fps=C.FPS, slowmo=C.SLOWMO_COUNT):
+def plan(pool, music, fmt=C.FORMAT, fps=C.FPS, slowmo=C.SLOWMO_COUNT, acc=None, title=None):
+    """1 music + workout analysis are inputs (pool, music window, acc = beat analyzer) →
+    2 story: what each moment of the music needs → 3 plan: shots, speed, fx, words → edl."""
+    from . import story
     bl = 60.0 / music["bpm"]
     intro = int(round(min(C.INTRO_S, 0.15 * music["duration"]) / bl / 4)) * 4   # short edits: short intro
     max_clips = max(4, round(C.MAX_CLIPS * music["duration"] / 60))      # ~30 clips per minute of edit
     slots = pattern(music["n_beats"], music["drop_beat"], intro, slowmo, min(max_clips, len(pool)))
-    picks = select(pool, slots, bl)
+    its = None
+    if acc:
+        slots = story.refine_cuts(slots, acc, music["drop_beat"])
+        its = story.intents(slots, acc, music["drop_beat"])
+    picks = select(pool, slots, bl, [x["target"] for x in its] if its else None)
     clips = []
     for i, j in enumerate(picks):
         beats, sp, sec = slots[i]
-        speed, ramp = speed_policy(sec, pool[j], sp)
+        speed, ramp = speed_policy(sec, pool[j], sp, its[i]["tempo"] if its else None)
         clips.append(make_clip(pool[j], beats, speed, sec, bl, ramp))
-    clips = fx_policy(punch_ins(clips), bl)
+    clips = punch_ins(clips)
+    clips = fx_from_story(clips, its, bl) if its else fx_policy(clips, bl)
+    if its:
+        clips = titles(clips, its, title)
     m = {k: music[k] for k in ("file", "start", "duration", "bpm", "drop_beat")}
-    return retime(dict(version=1, format=fmt, fps=fps, music=m, grade=dict(C.GRADE), cut_offset=C.CUT_OFFSET,
-                       clips=clips))
+    edl = dict(version=1, format=fmt, fps=fps, music=m, grade=dict(C.GRADE), cut_offset=C.CUT_OFFSET, clips=clips)
+    if its:
+        edl["story"] = its
+    return retime(edl)
