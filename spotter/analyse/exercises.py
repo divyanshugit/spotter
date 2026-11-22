@@ -123,7 +123,7 @@ class Library:
         (carries, holds), whose sets may have none."""
         self.repless = set(repless)
         self.names = [e[0] for e in examples]
-        self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 13))
+        self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 14))
         self.classes = sorted(set(self.names))
         self.limit = {c: self._limit(c, [e[1] for e in examples]) for c in self.classes}
 
@@ -195,48 +195,55 @@ def pieces(reps, lift, base, fps):
     return out
 
 
-def recognize(an, feats, lib):
-    """Video → sets: {t0, t1, name, facing, conf, reps (10 fps, absolute s), set}. Names come from the
-    label library; unknown sets only when the movement repeats."""
-    fps = an["sample_fps"]
-    wins = windows(an, feats)
-    if not wins:
-        return []
-    states = [*lib.classes, "unknown", "rest"]
-    cost = np.full((len(wins), len(states)), 3.0)
+def _costs(wins, lib):
+    """Per window and state (library names, unknown, rest): distance / that name's limit, unknown = 1."""
+    cost = np.full((len(wins), len(lib.classes) + 2), 3.0)
     for w, (_, _, f, _) in enumerate(wins):
         if f is None or resting(f):
             cost[w, -1] = 0.0
             continue
-        cost[w, :len(lib.classes)] = [min(v, 3.0) for v in lib.costs(f).values()] if lib.classes else []
+        cost[w, :-2] = [min(v, 3.0) for v in lib.costs(f).values()]
         cost[w, -2] = 1.0
-    path, out = _decode(cost), []
-    for w, k in enumerate(path):
-        if out and out[-1]["_k"] == k and w == out[-1]["_w"] + 1:
-            out[-1].update(_w=w, t1=wins[w][1])
-        else:
-            out.append(dict(_k=k, _w=w, _w0=w, t0=wins[w][0], t1=wins[w][1]))
-    sets = []
-    for s in out:
-        name = states[s.pop("_k")]
-        w0, w1 = s.pop("_w0"), s.pop("_w")
-        if name == "rest":
+    return cost
+
+
+def _runs(path):
+    """Decoded states → [(state, first window, last window)]."""
+    cuts = [0, *(w for w in range(1, len(path)) if path[w] != path[w - 1]), len(path)]
+    return [(path[a], a, b - 1) for a, b in zip(cuts, cuts[1:])]
+
+
+def _finish(an, feats, lib, wins, name, w0, w1):
+    """One named run → sets: its 10 fps reps cut into pieces, bounds from the reps, facing and confidence
+    from the windows they cover."""
+    fps, t0, t1 = an["sample_fps"], wins[w0][0], wins[w1][1]
+    base = max(0.0, t0 - 2)
+    P, V = pose_at(an, feats, base, t1 + 2)
+    reps = [{k: base + r[k] / fps for k in ("start", "drive", "top", "end")} for r in track(P, V, fps)]
+    out = []
+    for piece in pieces([r for r in reps if t0 <= r["drive"] <= t1], movement(P, V, fps)[1], base, fps):
+        if not piece and name not in lib.repless or name == "unknown" and len(piece) < 3:
             continue
-        base = max(0.0, s["t0"] - 2)
-        P, V = pose_at(an, feats, base, s["t1"] + 2)
-        reps = [{k: base + r[k] / fps for k in ("start", "drive", "top", "end")} for r in track(P, V, fps)]
-        lift = movement(P, V, fps)[1]
-        for piece in pieces([r for r in reps if s["t0"] <= r["drive"] <= s["t1"]], lift, base, fps):
-            if not piece and name not in lib.repless or name == "unknown" and len(piece) < 3:
-                continue
-            t0, t1 = (piece[0]["start"], piece[-1]["top"] + np.median([r["end"] - r["top"] for r in piece])) \
-                if piece else (s["t0"], s["t1"])
-            ws = [w for w in range(w0, w1 + 1) if wins[w][2] is not None and wins[w][0] < t1 and t0 < wins[w][1]]
-            faces = [wins[w][3] for w in ws]
-            confs = [lib.name(wins[w][2])[1] for w in ws]
-            sets.append(dict(t0=round(t0, 1), t1=round(t1, 1), name=name,
-                             facing=max(set(faces), key=faces.count) if faces else "?",
-                             conf=round(float(np.mean(confs)), 2) if confs else 0.0, reps=piece))
+        a, b = (piece[0]["start"], piece[-1]["top"] + np.median([r["end"] - r["top"] for r in piece])) \
+            if piece else (t0, t1)
+        ws = [w for w in range(w0, w1 + 1) if wins[w][2] is not None and wins[w][0] < b and a < wins[w][1]]
+        faces = [wins[w][3] for w in ws]
+        out.append(dict(t0=round(a, 1), t1=round(b, 1), name=name,
+                        facing=max(set(faces), key=faces.count) if faces else "?",
+                        conf=round(float(np.mean([lib.name(wins[w][2])[1] for w in ws])), 2) if ws else 0.0,
+                        reps=piece))
+    return out
+
+
+def recognize(an, feats, lib):
+    """Video → sets: {t0, t1, name, facing, conf, reps (10 fps, absolute s), set}. Window costs → one
+    smoothed decode into runs → each run finished into sets by its reps."""
+    wins = windows(an, feats)
+    if not wins:
+        return []
+    states = [*lib.classes, "unknown", "rest"]
+    sets = [s for k, w0, w1 in _runs(_decode(_costs(wins, lib))) if states[k] != "rest"
+            for s in _finish(an, feats, lib, wins, states[k], w0, w1)]
     for k, s in enumerate(sets, 1):
         s["set"] = k
     return sets
