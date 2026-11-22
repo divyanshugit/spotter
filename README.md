@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="spotter — your training, directed." width="640"></p>
+
 # spotter
 
 Turn raw workout recordings into a **beat-synced, cinematic montage** of any length, locally on macOS, with free tools only.
