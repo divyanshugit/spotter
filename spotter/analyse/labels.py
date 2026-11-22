@@ -37,7 +37,7 @@ def library(manual):
         reps = analyze_range(e["source"], lo, hi, e["name"], an["meta"], cache_dir(e["source"]))["reps"] if hi - lo >= 2 else []
         for w0, w1, f, _ in windows(an, feats, e["t0"], e["t1"]):
             if f is not None and (not reps or any(r["start"] < w1 and w0 < r["top"] for r in reps)):
-                examples.append((e["name"], (e["source"], e["t0"]), f))
+                examples.append((e["name"], (e["source"], w0), f))
     return Library(examples)
 
 

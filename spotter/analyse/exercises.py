@@ -119,11 +119,23 @@ class Library:
     """Labelled examples → nearest-neighbour names. Built fresh from output/labels.json each time."""
 
     def __init__(self, examples):
-        """examples: [(name, set_key, feature dict)]"""
+        """examples: [(name, (source, window start s), feature dict)]"""
         self.names = [e[0] for e in examples]
         self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 13))
         self.classes = sorted(set(self.names))
-        self.limit = {c: C.RECOGNIZE_LIMIT for c in self.classes}
+        self.limit = {c: self._limit(c, [e[1] for e in examples]) for c in self.classes}
+
+    def _limit(self, c, keys):
+        """2 × p90 of the class's nearest-neighbour distance leaving out overlapping windows (each
+        example vs the rest of its class at least one window away), clipped to [0.15, C.RECOGNIZE_LIMIT]:
+        a tight class rejects more. Too few examples → the default."""
+        idx = [i for i, n in enumerate(self.names) if n == c]
+        apart = lambda i, j: keys[i][0] != keys[j][0] or abs(keys[i][1] - keys[j][1]) >= WIN_S
+        nn = [min((np.linalg.norm(self.X[i] - self.X[j]) for j in idx if apart(i, j)), default=np.inf) for i in idx]
+        nn = [d for d in nn if np.isfinite(d)]
+        if len(nn) < 3:
+            return C.RECOGNIZE_LIMIT
+        return float(np.clip(2 * np.percentile(nn, 90), 0.15, C.RECOGNIZE_LIMIT))
 
     def costs(self, f):
         """{name: distance to its nearest example / its limit}: below 1 = recognisable."""

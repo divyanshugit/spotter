@@ -183,8 +183,8 @@ def main():
     halves = [[(s, s["t0"], (s["t0"] + s["t1"]) / 2), (s, (s["t0"] + s["t1"]) / 2, s["t1"])] for s in known]
     sok, wok, conf = [], [], Counter()
     for k in (0, 1):
-        lb = X.Library([(s["family"], (s["source"], a), f) for h in halves for s, a, b in [h[k]]
-                        for _, _, f, _ in wins(s, a, b) if f is not None])
+        lb = X.Library([(s["family"], (s["source"], w0), f) for h in halves for s, a, b in [h[k]]
+                        for w0, _, f, _ in wins(s, a, b) if f is not None])
         for h in halves:
             s, a, b = h[1 - k]
             names = [n for n, _ in win_names(lb, wins(s, a, b))]
@@ -194,8 +194,8 @@ def main():
     row("naming sets/windows", f"{np.mean(sok):.0%} / {np.mean(wok):.0%}", "100% / ≥97%", all(sok) and np.mean(wok) >= .97)
     # --- unknown rejection: drop a family, and synthetic unseen exercises
     fams = sorted({s["family"] for s in sets if s["family"]})
-    full = lambda keep: X.Library([(s["family"], (s["source"], s["t0"]), f) for s in sets if s["family"] in keep
-                                   for _, _, f, _ in wins(s) if f is not None])
+    full = lambda keep: X.Library([(s["family"], (s["source"], w0), f) for s in sets if s["family"] in keep
+                                   for w0, _, f, _ in wins(s) if f is not None])
     unk, wrong = [], 0
     for fm in fams:
         lb = full(set(fams) - {fm})
@@ -264,13 +264,13 @@ def main():
     row("drive stab trim/10v30 s", f"{p90(trim):.2f} / {p90(vs):.2f}", "≤0.15 / ≤0.15", p90(trim) <= .15 and p90(vs) <= .15)
     row("holds/carry reps", f"{holds}", "0", holds == 0)
     # --- one-shot cross-view: learn every synthetic exercise once at yaw 0, name it at 45°/90°
-    lb = X.Library([(nm, (nm, 0), f) for nm in MOVES for _, _, f, _ in X.windows(*an_of(synth(nm, 0, 10)[0], 10))
+    lb = X.Library([(nm, (nm, w0), f) for nm in MOVES for w0, _, f, _ in X.windows(*an_of(synth(nm, 0, 10)[0], 10))
                     if f is not None])
     cv = [lb.name(f)[0] == nm for nm in MOVES for yaw in (45, 90)
           for _, _, f, _ in X.windows(*an_of(synth(nm, yaw, 10, seed=7)[0], 10)) if f is not None]
     dl = [s for s in sets if s["family"] == "deadlift"]
-    lb = X.Library([(s["family"], (s["source"], s["t0"]), f) for s in sets if s["family"] and
-                    (s["family"] != "deadlift" or s["source"] == "IMG_7125") for _, _, f, _ in wins(s) if f is not None])
+    lb = X.Library([(s["family"], (s["source"], w0), f) for s in sets if s["family"] and
+                    (s["family"] != "deadlift" or s["source"] == "IMG_7125") for w0, _, f, _ in wins(s) if f is not None])
     rv = [n == "deadlift" for s in dl if s["source"] != "IMG_7125" for n, _ in win_names(lb, wins(s))]
     row("cross-view syn/real", f"{np.mean(cv):.0%} / {np.mean(rv):.0%}", "≥90% / ≥90%", np.mean(cv) >= .9 and np.mean(rv) >= .9)
     row("speed s (recognize)", f"{speed:.1f}", "<5", speed < 5)
