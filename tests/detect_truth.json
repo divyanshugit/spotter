@@ -4,7 +4,7 @@
   {"source": "IMG_7125", "t0": 21.5, "t1": 58.5, "family": "deadlift", "reps": 7, "facing": "side", "verified": false, "check": "7 bottoms at ~23,30,35,41,46,52,57 s; is the 0:12 pull before the 8 s hold a rep of this set?"},
   {"source": "IMG_7126", "t0": 24.5, "t1": 50.0, "family": "deadlift", "reps": 5, "facing": "front", "verified": false, "check": "5 bottoms at ~26,32,38,43,48 s (label ends at 48 and cuts the last)"},
   {"source": "IMG_7126", "t0": 98.5, "t1": 126.0, "family": "deadlift", "reps": 5, "facing": "front", "verified": false, "check": "5 pulls 1:40-2:04; is the 1:22 bend (then hands on hips) a rep?"},
-  {"source": "IMG_7126", "t0": 152.5, "t1": 160.5, "family": "deadlift", "reps": 1, "facing": "front", "verified": false, "check": "one slow heavy pull ~2:34-2:39"},
+  {"source": "IMG_7126", "t0": 153.5, "t1": 163.0, "family": "deadlift", "reps": 1, "facing": "front", "verified": false, "check": "one heavy pull: down at 2:34, bar leaves the floor ~2:41, then walks to camera"},
   {"source": "IMG_7127", "t0": 9.0, "t1": 57.0, "family": null, "reps": null, "facing": "front", "verified": false, "check": "front-view barbell work: which exercise, where does it start/end"},
   {"source": "IMG_7127", "t0": 76.0, "t1": 120.0, "family": null, "reps": null, "facing": "front", "verified": false, "check": "front-view barbell work with plates 1:22-1:58: exercise and bounds"},
   {"source": "IMG_7127", "t0": 152.5, "t1": 178.0, "family": "bent-over row", "reps": 9, "facing": "front", "verified": false, "check": "9 rows 2:34-2:57 (label says 8)"},

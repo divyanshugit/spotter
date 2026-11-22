@@ -93,7 +93,7 @@ def synth(name, yaw=0, fps=30, dur=30.0, seed=0):
         rep = np.searchsorted(drives, t) % 2 == 1
         a, b, k, kb = np.where(rep, b, a), np.where(rep, a, b), np.where(rep, kb, k), np.where(rep, k, kb)
     d = lambda phi: np.stack([z, -np.cos(phi), np.sin(phi)], 1)      # unit vector, angle from straight down
-    H = np.stack([0.3 * t * (name == "carry"), z, z], 1)
+    H = np.stack([z, z, 0.3 * t * (name == "carry")], 1)       # a carry walks toward where it faces
     S = H + 0.5 * np.stack([z, np.cos(p), np.sin(p)], 1)
     J = {}
     for side, s, th, kn in ((1, 0, a, k), (-1, 1, b, kb)):
@@ -107,9 +107,14 @@ def synth(name, yaw=0, fps=30, dur=30.0, seed=0):
     J[0] = S + 0.25 * np.stack([z, np.cos(p), np.sin(p)], 1)
     W = np.stack([J.get(i, J[0]) for i in range(33)], 1)
     W[:, :, 1] -= W[:, :, 1].min(1, keepdims=True) if name != "pull-up" else -g["lift"][:, None]
+    if len(drives):                                             # true drive: the lift point rises fastest
+        up = np.gradient(W[:, [11, 12, 15, 16], 1].mean(1))
+        drives = np.array([t[i0 + np.argmax(up[i0:i0 + int(0.3 * T * fps) * 2 + 1])]
+                           for i0 in (np.searchsorted(t, drives) - int(0.3 * T * fps)).clip(0)])
     c, s_ = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
-    x = W[:, :, 0] * c + W[:, :, 2] * s_
-    lm = np.stack([0.5 + 0.3 * (x - x.mean()), 0.85 - 0.3 * W[:, :, 1], np.full(x.shape, 0.9)], 2)
+    x, depth = W[:, :, 0] * c + W[:, :, 2] * s_, W[:, :, 2] * c - W[:, :, 0] * s_
+    k = 0.3 * 4 / (4 - depth)                                 # perspective: nearer looks bigger
+    lm = np.stack([0.5 + k * (x - x[:1].mean()), 0.85 - k * W[:, :, 1], np.full(x.shape, 0.9)], 2)
     lm[:, :, :2] += rng.normal(0, 0.003, lm[:, :, :2].shape)
     lm[rng.random(len(t)) < 0.05, :, :2] = np.nan
     return lm.astype(np.float32), drives

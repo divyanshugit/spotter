@@ -15,7 +15,7 @@ def fake_pool(n=60, sources=3):
     for i in range(n):
         t = 20.0 + (i // sources) * 15
         pool.append(dict(id=f"c{i + 1}", source=f"v{i % sources}.mp4", t=t, bounds=[t - 4, t + 4], limit=[0, 2000],
-                         reps=4, signal="hip_y", fps=60, score=float(rng.uniform(.4, .9)), activity=float(rng.uniform(.3, 1)),
+                         reps=4, fps=60, score=float(rng.uniform(.4, .9)), activity=float(rng.uniform(.3, 1)),
                          rep_clarity=.7, visibility=.9, sharpness=.8, stability=.9, crop_center=[.5, .5], bbox=[.3, .8],
                          exercise=f"cluster_{i % 5}"))
     return pool
@@ -182,16 +182,16 @@ def _pose(n, fps, hip_cycle, wobble=None):
 
 
 def test_reps_any_movement_and_holds():
-    from spotter.analyse.reps import choose_signal, orient, segment
+    from spotter.analyse.reps import track
     fps = 30
     cycle = lambda t: (1 - np.cos(2 * np.pi * t / 3.0)) / 2      # a rep every 3 s
     P, V = _pose(30 * fps, fps, cycle)
-    kind, sig, _ = choose_signal(P, V, fps)
-    reps = segment(orient(sig, P, fps), fps)[0]
-    assert kind != "hold" and 8 <= len(reps) <= 10
+    reps = track(P, V, fps)
+    assert 9 <= len(reps) <= 10
+    assert all(abs(r["drive"] / fps % 3.0 - 0.75) < 0.1 for r in reps)   # rising fastest mid-way up
     still = lambda t: np.zeros_like(t)
     P, V = _pose(30 * fps, fps, still)
-    assert choose_signal(P, V, fps)[0] == "hold"
+    assert track(P, V, fps) == []
 
 
 def test_recognition_names_known_and_admits_unknown():
