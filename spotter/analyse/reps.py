@@ -20,7 +20,7 @@ from spotter.analyse.video import model_path
 from spotter.core.ff import decode
 
 WIDTH = 480
-VERSION = 4                 # bump when segmentation changes → motion caches recompute (pose is kept)
+VERSION = 5                 # bump when segmentation changes → motion caches recompute (pose is kept)
 REPEATS = 0.3               # periodicity at or above this → a repeating movement
 SINGLE = 0.5                # a non-repeating rep must move the lift point this many torso lengths
 LIFT_MIN = 0.2              # reps move the lift point this far (torsos, median over the set); walking doesn't
@@ -143,10 +143,6 @@ def track(P, V, fps):
         reps = segment(lift, fps, 0, floor=SINGLE)
     if reps and np.median([np.ptp(lift[r["start"]:r["end"] + 1]) for r in reps]) < LIFT_MIN:
         return []                                                # steps of a walk or a carry, not reps
-    up = np.gradient(savgol_filter(lift, max(5, int(fps * 0.25) | 1), 2))
-    for r in reps:                                               # the drive: where the lift point rises fastest
-        if lift[r["top"]] - lift[r["start"]] > LIFT_MIN / 2:
-            r["drive"] = r["start"] + _crest(up[r["start"]:r["top"] + 1])
     if reps:                                                     # grind: slower concentric than usual = hard rep
         med = np.median([r["dur"] for r in reps])
         for r in reps:
