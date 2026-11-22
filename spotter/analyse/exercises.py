@@ -41,8 +41,12 @@ def geometry(F):
     elbow = side(lambda s, h, k, e, w, a: _ang(_pt(F, s), _pt(F, e), _pt(F, w)))
     shoulder = side(lambda s, h, k, e, w, a: _ang(_pt(F, e), _pt(F, s), _pt(F, h)))
     tilt = np.degrees(np.arctan2(np.abs(sh[:, 0] - hp[:, 0]), -(sh[:, 1] - hp[:, 1])))
+    # lean toward the lens is invisible to tilt; it foreshortens the torso. Pose is stored in torso
+    # units, so the legs (hip → ankle) look longer: lean = 1 − standing leg length / current
+    leg = np.linalg.norm((_pt(F, 27) + _pt(F, 28)) / 2 - hp, axis=1)
+    lean = np.clip(1 - np.nanpercentile(leg, 10) / (leg + 1e-9), 0, 1)
     wrist_y = (_pt(F, 15)[:, 1] + _pt(F, 16)[:, 1]) / 2
-    return dict(hip=hip, knee=knee, elbow=elbow, shoulder=shoulder, tilt=tilt, seated=kn[:, 1] - hp[:, 1],
+    return dict(hip=hip, knee=knee, elbow=elbow, shoulder=shoulder, tilt=tilt, lean=lean, seated=kn[:, 1] - hp[:, 1],
                 wrist_knee=wrist_y - kn[:, 1], facing=_pt(F, 11)[:, 0] - _pt(F, 12)[:, 0])
 
 
@@ -63,8 +67,8 @@ def describe(g, an, i0, i1):
         return None, "?"
     bh = np.asarray(an["bh"][sl], float)
     wy = np.asarray(an["wrist_y"][sl], float)
-    f = {k: _med(g[k][sl]) for k in ("tilt", "hip", "knee", "elbow", "shoulder", "seated")}
-    f.update({f"{k}_r": _rng(g[k][sl]) for k in ("tilt", "hip", "knee", "elbow", "shoulder")})
+    f = {k: _med(g[k][sl]) for k in ("tilt", "lean", "hip", "knee", "elbow", "shoulder", "seated")}
+    f.update({f"{k}_r": _rng(g[k][sl]) for k in ("tilt", "lean", "hip", "knee", "elbow", "shoulder")})
     f.update(bh_r=_rng(bh) / (np.median(bh) + 1e-6),                  # body changes height (hinge toward the lens)
              wrist_r=_rng(wy),                                          # how far the wrists travel
              cx_r=float(np.ptp(an["cx"][sl])),                           # walking across the frame
@@ -83,9 +87,10 @@ def _vec(f):
     """Camera-robust description: *what moves* (share of total joint travel per joint) dominates;
     posture, height change, wrist travel and walking add context."""
     v = lambda k: 0.0 if not np.isfinite(f[k]) else float(f[k])
-    travel = np.array([v("hip_r"), v("knee_r"), v("elbow_r"), v("shoulder_r"), v("tilt_r")])
+    travel = np.array([v("hip_r"), v("knee_r"), v("elbow_r"), v("shoulder_r"), max(v("tilt_r"), 90 * v("lean_r"))])
     share = travel / (travel.sum() + 1e-6)
-    posture = np.array([v("tilt"), v("hip"), v("knee"), v("elbow"), v("shoulder")]) / 180
+    bent = max(v("tilt") / 90, v("lean"))                       # torso angle, side view or toward the lens
+    posture = np.array([bent, v("hip") / 180, v("knee") / 180, v("elbow") / 180, v("shoulder") / 180])
     return np.concatenate([3 * share, posture, [min(v("bh_r"), 1.0), min(v("wrist_r"), 1.5) / 1.5,
                                                  float(v("seated") < 0.55), min(v("cx_r"), 0.5) * 2]])
 

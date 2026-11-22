@@ -196,14 +196,16 @@ def test_reps_any_movement_and_holds():
 
 def test_recognition_names_known_and_admits_unknown():
     from spotter.analyse.exercises import Library
-    base = dict(tilt=10, hip=170, knee=170, elbow=170, shoulder=20, seated=1.0, bh_r=0.05, wrist_r=0.2, cx_r=0.0,
+    base = dict(tilt=10, lean=0.0, lean_r=0.02, hip=170, knee=170, elbow=170, shoulder=20, seated=1.0, bh_r=0.05, wrist_r=0.2, cx_r=0.0,
                 tilt_r=5, hip_r=5, knee_r=5, elbow_r=5, shoulder_r=5)
-    hinge = dict(base, tilt=40, hip=120, hip_r=60, tilt_r=40, bh_r=0.3)
+    hinge = dict(base, lean=0.35, lean_r=0.35, hip=120, hip_r=60, bh_r=0.3)
+    row = dict(base, lean=0.45, lean_r=0.05, hip=120, elbow_r=70, shoulder_r=40, wrist_r=0.7)
     curl = dict(base, elbow=90, elbow_r=120, wrist_r=0.9)
     rowing = dict(base, seated=0.3, knee=100, knee_r=90, hip_r=40, elbow_r=60)
     lib = Library([("deadlift", ("a", 0), hinge), ("deadlift", ("b", 0), dict(hinge, hip_r=70)),
                    ("curl", ("c", 0), curl)])
     assert lib.name(dict(hinge, hip_r=65))[0] == "deadlift"
     assert lib.name(dict(curl, elbow_r=110))[0] == "curl"
+    assert lib.name(row)[0] != "deadlift"                         # held lean + arms pulling ≠ a hinge
     assert lib.name(rowing)[0] == "unknown"                       # never labelled → honest unknown
     assert Library([]).name(curl)[0] == "unknown"
