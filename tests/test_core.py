@@ -51,7 +51,7 @@ def test_plan_invariants_and_rules():
     edl, _ = make_edl()
     assert E.problems(edl) == []
     assert 20 <= len(edl["clips"]) <= 30
-    for (a, nf), c in zip(E.frame_bounds(edl), edl["clips"]):
+    for (a, _), c in zip(E.frame_bounds(edl), edl["clips"]):
         assert abs(a / 30 - c["timeline_start"]) <= 1 / 30 + 1e-9
     assert sum(nf for _, nf in E.frame_bounds(edl)) == round(60 * 30)
 
@@ -163,3 +163,47 @@ def test_story_intents_title_payoff_and_tempo():
     assert its[0]["text"] == "title" and its[2]["text"] == "payoff"
     assert its[1]["tempo"] == "fast" and its[2]["tempo"] == "slow"
     assert its[2]["fx"] == "freeze"
+
+
+def _pose(n, fps, hip_cycle, wobble=None):
+    """Synthetic pose (n frames, 33 landmarks): shoulders/wrists rise and fall with the hip cycle."""
+    t = np.arange(n) / fps
+    P = np.zeros((n, 33, 2))
+    lift = 40 * hip_cycle(t)                                     # px the upper body rises
+    P[:, [11, 12], 1] = 200 - lift[:, None]                      # shoulders
+    P[:, [23, 24], 1] = 300                                      # hips stay put
+    P[:, [25, 26], 1], P[:, [27, 28], 1] = 400, 500             # knees, ankles
+    P[:, [11, 23, 25, 27], 0], P[:, [12, 24, 26, 28], 0] = 100, 120
+    P[:, [13, 14], 1] = 250 - lift[:, None]                      # elbows
+    P[:, [15, 16], 1] = 300 - lift[:, None] + (wobble(t)[:, None] if wobble else 0)   # wrists (the bar)
+    P[:, [13, 15], 0], P[:, [14, 16], 0] = 100, 120
+    P[:, 11, 0] += 60 * hip_cycle(t)                             # torso swings forward: hip angle changes
+    return P, np.ones((n, 33))
+
+
+def test_reps_any_movement_and_holds():
+    from spotter.analyse.reps import choose_signal, orient, segment
+    fps = 30
+    cycle = lambda t: (1 - np.cos(2 * np.pi * t / 3.0)) / 2      # a rep every 3 s
+    P, V = _pose(30 * fps, fps, cycle)
+    kind, sig, _ = choose_signal(P, V, fps)
+    reps = segment(orient(sig, P, fps), fps)[0]
+    assert kind != "hold" and 8 <= len(reps) <= 10
+    still = lambda t: np.zeros_like(t)
+    P, V = _pose(30 * fps, fps, still)
+    assert choose_signal(P, V, fps)[0] == "hold"
+
+
+def test_recognition_names_known_and_admits_unknown():
+    from spotter.analyse.exercises import Library
+    base = dict(tilt=10, hip=170, knee=170, elbow=170, shoulder=20, seated=1.0, bh_r=0.05, wrist_r=0.2, cx_r=0.0,
+                tilt_r=5, hip_r=5, knee_r=5, elbow_r=5, shoulder_r=5)
+    hinge = dict(base, tilt=40, hip=120, hip_r=60, tilt_r=40, bh_r=0.3)
+    curl = dict(base, elbow=90, elbow_r=120, wrist_r=0.9)
+    rowing = dict(base, seated=0.3, knee=100, knee_r=90, hip_r=40, elbow_r=60)
+    lib = Library([("deadlift", ("a", 0), hinge), ("deadlift", ("b", 0), dict(hinge, hip_r=70)),
+                   ("curl", ("c", 0), curl)])
+    assert lib.name(dict(hinge, hip_r=65))[0] == "deadlift"
+    assert lib.name(dict(curl, elbow_r=110))[0] == "curl"
+    assert lib.name(rowing)[0] == "unknown"                       # never labelled → honest unknown
+    assert Library([]).name(curl)[0] == "unknown"

@@ -61,6 +61,8 @@ SET_ACTIVITY = 0.35             # activity threshold for a "set"
 
 
 MIN_SET_S = 3.0
+REST_JOINT_DEG = 20.0          # no joint travels more than this in a 4 s window → rest
+RECOGNIZE_LIMIT = 0.6          # nearest labelled example further than this → "unknown" (calibrated on labels)
 
 
 TOP_CANDIDATES = 60

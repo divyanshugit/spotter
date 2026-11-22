@@ -1,15 +1,16 @@
 """Editor-assigned exercise labels: named time ranges per video (output/labels.json).
 
-Labels override the anonymous k-means clusters, guarantee candidates inside low-activity
-exercises (e.g. curls move only the arms), and let the planner enforce coverage.
+Manual labels always win, guarantee candidates inside low-activity exercises (curls move only the
+arms), let the planner enforce coverage, and teach recognition: each named range is an example.
 """
 import json
 from pathlib import Path
 
 import numpy as np
 
+from spotter.analyse.exercises import Library, windows
 from spotter.analyse.reps import analyze_range
-from spotter.analyse.video import cache_dir
+from spotter.analyse.video import analyze_video, cache_dir
 from spotter.core import config as C
 from spotter.plan.candidates import arrays, candidate_at
 
@@ -23,8 +24,21 @@ def load_manual():
     return json.loads(PATH.read_text()) if PATH.exists() else []
 
 
-def load():
-    """Manual labels + automatic ones that don't overlap them. Back-facing sets are dropped."""
+def library(manual):
+    """Every manually named range → recognition examples (skips are not exercises)."""
+    examples = []
+    for e in manual:
+        if e["name"] in ("skip", "-"):
+            continue
+        an, feats = analyze_video(e["source"])
+        examples += [(e["name"], (e["source"], e["t0"]), f) for _, _, f, _ in windows(an, feats, e["t0"], e["t1"])
+                     if f is not None]
+    return Library(examples)
+
+
+def load(unknown=False):
+    """Manual labels + automatic ones that don't overlap them. Back-facing sets are dropped;
+    "unknown" sets are only returned when asked (for the verification sheet), never planned."""
     manual = load_manual()
     auto = json.loads(AUTO.read_text()) if AUTO.exists() else []
     keep = [a for a in auto if not any(m["source"] == a["source"] and m["t0"] < a["t1"] and a["t0"] < m["t1"]
@@ -32,7 +46,8 @@ def load():
     if C.SKIP_BACK:
         keep = [a for a in keep if a.get("facing") != "back"]
     # "skip" is a manual veto: it hides auto sets in its range and is itself never used
-    return [m for m in manual if m["name"] != "skip"] + [a for a in keep if a["name"] not in ("rest", "none")]
+    return [m for m in manual if m["name"] != "skip"] + [a for a in keep if a["name"] != "rest"
+                                                               and (unknown or a["name"] != "unknown")]
 
 
 def save_auto(entries):

@@ -15,19 +15,22 @@ def cmd_exercises(a):
     warnings.filterwarnings("ignore")
     d = run_dir(new=not Path(C.OUTPUT, "current").exists())
     vids, _ = inputs()
+    lib = L.library(L.load_manual())
     auto = []
     for v in vids:
         an, feats = analyze_video(v)
-        for s_ in recognize(an, feats):
+        for s_ in recognize(an, feats, lib):
             if s_["t1"] - s_["t0"] >= 6:
                 auto.append(dict(source=v, t0=s_["t0"], t1=s_["t1"], name=s_["name"], facing=s_["facing"],
                                  conf=s_["conf"], auto=True))
     L.save_auto(auto)
-    used = L.load()
+    used = L.load(unknown=True)
     mm = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
     rows = [f"{k:>2} {Path(e['source']).stem[-4:]} {mm(e['t0'])}-{mm(e['t1'])} {e['name'][:13]:<13} "
             f"{e.get('facing', 'manual')[:5]:<5} {'auto' if e.get('auto') else 'MANUAL'}" for k, e in enumerate(used, 1)]
-    print(f"{len(auto)} sets detected · {len(used)} usable (manual overrides, back-facing dropped)")
+    unk = sum(e["name"] == "unknown" for e in used)
+    print(f"{len(auto)} sets detected · {len(used) - unk} usable · {unk} unknown (name them with `label`)"
+          f" · learned from {len(set(lib.names))} labelled exercises")
     half = -(-len(rows) // 2)
     for x, y in zip(rows[:half], rows[half:] + [""]):
         print(f"{x:<46}{y}")

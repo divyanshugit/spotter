@@ -23,12 +23,14 @@ The user's standing preferences live in `output/labels.json` (skips, names). Res
 ```
 S exercises
 ```
-This auto-recognises sets (deadlift, bent-over row, curl, rowing, carry), drops back-facing sets, and writes **one** verification sheet, `output/<run>/exercises.jpg` (numbered thumbnails, label burned in, `M` = manual). Open it once and correct only what's wrong:
+This finds every set and names it from the user's own labels: each labelled range teaches recognition, so any exercise works once it's been labelled. A set that matches nothing comes back as **`unknown`**, never a guess. Back-facing sets are dropped. It writes **one** verification sheet, `output/<run>/exercises.jpg` (numbered thumbnails, label burned in, `M` = manual). Open it once and correct only what's wrong:
 - wrong name → `S label 7127@2:30-2:58 "bent-over row"`
 - different weights of one lift → different names (`"deadlift"` / `"deadlift heavy"`) so both get used
 - junk (camera adjusting, tiny in the distance, excluded exercises such as the ski-erg) → `S label 7129@0:00-6:10 skip`
 
-Known weak spots: low front-on angles with a light bar can read as curl or carry, and a carry walking toward the camera can read as a deadlift. When unsure about a stretch: `S scan <video> --start M:SS --end M:SS` (only that stretch).
+- `unknown` → name it once with `label`; next time that exercise is recognised
+
+Known weak spots: a *new* exercise that looks like a labelled one (a bent-over row before any row is labelled looks like a deadlift: both are hinges) can be misnamed, so check the sheet. Different weights of one lift can't be told apart by pose; name them yourself. Reps are found for any movement (the signal most body parts agree on); nothing repeating → a hold (no reps). When unsure about a stretch: `S scan <video> --start M:SS --end M:SS` (only that stretch).
 
 ## 3. Plan (analyse → make sense → plan)
 ```
@@ -38,7 +40,7 @@ S beats        # kick/snare map of the music window, with the cut points
 ```
 The pipeline is: analyse music + workout → **story map** (what each music moment needs) → plan from the intents → render → review. Read `story` before judging a plan: if a shot fights its intent (a curl on the title, a slow lift on a busy peak), fix that slot.
 - First run per label decodes every frame of that range for rep analysis (slow once, then cached). Run it once; don't poll.
-- `WARNING: no reps detected …` means a wrong label or an unknown exercise name. Fix it before continuing.
+- `WARNING: no reps detected …` means a wrong label range, or a hold (plank, wall sit). Holds are fine; otherwise fix the range.
 - "ran out of candidates" means the footage is too short for the length: shorten it and tell the user why.
 - `plan` self-reviews: `auto-fix:` lines show flagged clips it already swapped.
 

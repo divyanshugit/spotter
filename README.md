@@ -8,7 +8,7 @@ Code does the analysis: pose tracking, frame-accurate reps, exercise recognition
 
 | Step | What happens | Commands |
 |---|---|---|
-| **1 · Analyse** | **Workout:** pose at 10 fps, exercise sets, frame-accurate reps (start → drive → top, grinders). **Music:** tempo, beats, drop, plus the **beat analyzer** (kick, snare and accent strength at every half-beat). | `exercises`, `label`, `beats` |
+| **1 · Analyse** | **Workout:** pose at 10 fps, sets named from your own labels (any exercise you label once is recognised after that; no match → `unknown`), frame-accurate reps for any movement (start → drive → top, grinders, holds). **Music:** tempo, beats, drop, plus the **beat analyzer** (kick, snare and accent strength at every half-beat). | `exercises`, `label`, `beats` |
 | **2 · Make sense** | The **story map** reads what the music does in each slot (density, a hit on the cut, syncopation) and decides what the shot needs: where to cut, how intense, what tempo, which effect, where the words go. | `story` |
 | **3 · Plan** | Picks a shot for every slot. Big moments go to compound lifts, the hero lands on the drop, and neighbouring shots differ. It also sets speed (ramp, slow-mo, fast), effects (freeze, rewind, punch) and titles. Finally it reviews itself and auto-fixes flagged clips. | `plan` |
 | **4 · Edit** | Crop around the athlete, grade, speed and effects, titles composited *behind* the athlete, one encode per clip, then stream-copy concat with the music (−14 LUFS). | `render` |
@@ -50,7 +50,7 @@ Run as `python -m spotter <command>`. Every command prints 30 lines or fewer.
 
 **Footage**
 ```sh
-exercises                                   # auto-recognise sets → exercises.jpg (verify once)
+exercises                                   # find sets, name them from your labels → exercises.jpg; "unknown" = label it once
 label 7127@2:30-2:58 "bent-over row"        # name a range (seconds or M:SS); manual labels always win
 label 7126@1:17-2:08 "deadlift heavy"       # different names keep different weights distinct
 label 7127@0:00-2:29 skip                   # veto junk ("-" clears a range)

@@ -1,14 +1,18 @@
-"""Automatic exercise recognition from cached pose features (pure; no video decoding).
+"""Exercise recognition learned from your own labels (pure; uses cached pose, no video decoding).
 
-Each 4 s window (2 s step) is described by body geometry the way a coach would see it:
-  torso tilt · hip-hinge range · knee angle/range · elbow range · seated? · walking? · facing camera?
-Rules map that to: deadlift · bent-over row · curl · rowing · carry · rest. Consecutive windows with
-the same label merge into sets; each set keeps an index so different sets (e.g. two weights) stay distinct.
-Manual labels (output/labels.json) always override these.
+Each 4 s window (2 s step) is described by body geometry, the way a coach sees it: torso tilt,
+hip / knee / elbow / shoulder angles and how far they travel, seated or standing, walking, how far
+the wrists travel, and whether the body changes height.
+
+Every manually labelled range becomes examples, so any exercise you label once can be recognised
+from then on. A window takes the name of its nearest labelled examples. If none are close it's
+"unknown" (shown on the verification sheet for you to name), never a guess. Low movement → "rest".
+Consecutive windows with the same name merge into sets.
 """
 import numpy as np
 
 from spotter.analyse.pose import smooth
+from spotter.core import config as C
 
 J = {k: i for i, k in enumerate([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28])}
 
@@ -35,9 +39,10 @@ def geometry(F):
     hip = side(lambda s, h, k, e, w, a: _ang(_pt(F, s), _pt(F, h), _pt(F, k)))
     knee = side(lambda s, h, k, e, w, a: _ang(_pt(F, h), _pt(F, k), _pt(F, a)))
     elbow = side(lambda s, h, k, e, w, a: _ang(_pt(F, s), _pt(F, e), _pt(F, w)))
+    shoulder = side(lambda s, h, k, e, w, a: _ang(_pt(F, e), _pt(F, s), _pt(F, h)))
     tilt = np.degrees(np.arctan2(np.abs(sh[:, 0] - hp[:, 0]), -(sh[:, 1] - hp[:, 1])))
     wrist_y = (_pt(F, 15)[:, 1] + _pt(F, 16)[:, 1]) / 2
-    return dict(hip=hip, knee=knee, elbow=elbow, tilt=tilt, seated=kn[:, 1] - hp[:, 1],
+    return dict(hip=hip, knee=knee, elbow=elbow, shoulder=shoulder, tilt=tilt, seated=kn[:, 1] - hp[:, 1],
                 wrist_knee=wrist_y - kn[:, 1], facing=_pt(F, 11)[:, 0] - _pt(F, 12)[:, 0])
 
 
@@ -51,60 +56,91 @@ def _med(x):
     return float(np.median(x)) if len(x) else np.nan
 
 
-def classify(g, an, i0, i1):
-    """One window → (label, facing, confidence, features)."""
+def describe(g, an, i0, i1):
+    """One window → (feature dict, facing), or (None, "?") when no one is clearly in frame."""
     sl = slice(i0, i1)
-    vis = float(np.mean(an["visibility"][sl]))
-    present = np.isfinite(g["hip"][sl]).mean()
-    if vis < 0.5 or present < 0.6:
-        return "none", "?", 0.0, {}
+    if float(np.mean(an["visibility"][sl])) < 0.5 or np.isfinite(g["hip"][sl]).mean() < 0.6:
+        return None, "?"
     bh = np.asarray(an["bh"][sl], float)
-    f = dict(tilt=_med(g["tilt"][sl]), tilt_r=_rng(g["tilt"][sl]), hip=_med(g["hip"][sl]), hip_r=_rng(g["hip"][sl]),
-             knee=_med(g["knee"][sl]), knee_r=_rng(g["knee"][sl]), elbow_r=_rng(g["elbow"][sl]),
-             elbow=_med(g["elbow"][sl]), seated=_med(g["seated"][sl]),
-             # front-view cues: a hinge toward the lens shows up as the body getting shorter in frame,
-             # a curl / row as the wrists travelling while body height stays put
-             bh_r=_rng(bh) / (np.median(bh) + 1e-6), wrist_r=_rng(np.asarray(an["wrist_y"][sl], float)),
-             cx_r=float(np.ptp(an["cx"][sl])), act=float(np.mean(an["activity"][sl])),
-             # curls bring the wrists up to the shoulders; deadlifts / rows never do
-             wrist_top=float(np.percentile(np.asarray(an["wrist_y"][sl], float), 10)),
-             # walking toward / away from the lens: size changes one way (a rep goes down AND back up)
-             bh_trend=abs(float(np.corrcoef(np.arange(len(bh)), bh)[0, 1])) if np.std(bh) > 1e-6 else 0.0,
-             facing=_med(g["facing"][sl]))
-    face = "front" if f["facing"] > 0.35 else "back" if f["facing"] < -0.35 else "side"
-    walking = f["cx_r"] > 0.14 or (f["bh_trend"] > 0.8 and f["bh_r"] > 0.15)
-    if f["seated"] < 0.55 and f["knee_r"] > 35:
-        return "rowing", face, min(1, f["knee_r"] / 60), f
-    if walking and f["hip_r"] < 35:
-        return "carry", face, min(1, f["cx_r"] / 0.3), f
-    if f["wrist_top"] < 0.45 and f["bh_r"] < 0.15 and not walking:
-        return "curl", face, min(1, max(f["wrist_r"] / 0.7, f["elbow_r"] / 80)), f
-    if not walking and (f["bh_r"] > 0.18 or (f["hip_r"] > 40 and f["tilt_r"] > 25)):
-        return "deadlift", face, min(1, max(f["bh_r"] / 0.3, f["hip_r"] / 70)), f
-    hinged = f["tilt"] > 30 or f["hip"] < 135
-    if hinged and f["bh_r"] < 0.18 and (f["elbow_r"] > 35 or f["wrist_r"] > 0.3):
-        return "bent-over row", face, min(1, max(f["elbow_r"] / 60, f["wrist_r"] / 0.5)), f
-    if f["bh_r"] > 0.08 and f["wrist_top"] > 0.6:              # small hinge, wrists stay low: light deadlift
-        return "deadlift", face, 0.5, f
-    return "rest", face, 0.5, f
+    wy = np.asarray(an["wrist_y"][sl], float)
+    f = {k: _med(g[k][sl]) for k in ("tilt", "hip", "knee", "elbow", "shoulder", "seated")}
+    f.update({f"{k}_r": _rng(g[k][sl]) for k in ("tilt", "hip", "knee", "elbow", "shoulder")})
+    f.update(bh_r=_rng(bh) / (np.median(bh) + 1e-6),                  # body changes height (hinge toward the lens)
+             wrist_r=_rng(wy),                                          # how far the wrists travel
+             cx_r=float(np.ptp(an["cx"][sl])),                           # walking across the frame
+             bh_trend=abs(float(np.corrcoef(np.arange(len(bh)), bh)[0, 1])) if np.std(bh) > 1e-6 else 0.0)
+    face = _med(g["facing"][sl])
+    return f, "front" if face > 0.35 else "back" if face < -0.35 else "side"
 
 
-def recognize(an, feats):
-    """Video → list of sets: {t0, t1, name, facing, conf, set}."""
+def resting(f):
+    """No joint travels and the body keeps its height: between sets, not a hold-free exercise."""
+    moved = max(f["hip_r"], f["knee_r"], f["elbow_r"], f["shoulder_r"])
+    return moved < C.REST_JOINT_DEG and f["bh_r"] < 0.12 and f["wrist_r"] < 0.25
+
+
+def _vec(f):
+    """Camera-robust description: *what moves* (share of total joint travel per joint) dominates;
+    posture, height change, wrist travel and walking add context."""
+    v = lambda k: 0.0 if not np.isfinite(f[k]) else float(f[k])
+    travel = np.array([v("hip_r"), v("knee_r"), v("elbow_r"), v("shoulder_r"), v("tilt_r")])
+    share = travel / (travel.sum() + 1e-6)
+    posture = np.array([v("tilt"), v("hip"), v("knee"), v("elbow"), v("shoulder")]) / 180
+    return np.concatenate([3 * share, posture, [min(v("bh_r"), 1.0), min(v("wrist_r"), 1.5) / 1.5,
+                                                 float(v("seated") < 0.55), min(v("cx_r"), 0.5) * 2]])
+
+
+def windows(an, feats, t0=0.0, t1=None):
+    """[(t0, t1, features | None, facing)] for 4 s windows over [t0, t1]."""
     fps, n = an["sample_fps"], an["n"]
     g = geometry(feats)
-    for k in ("hip", "knee", "elbow", "tilt"):
+    for k in ("hip", "knee", "elbow", "shoulder", "tilt"):
         m = np.isfinite(g[k])
         if m.sum() > 3:
             g[k] = np.where(m, smooth(np.where(m, g[k], np.nanmedian(g[k])), 3), np.nan)
     w, st = int(WIN_S * fps), int(STEP_S * fps)
+    lo, hi = int(t0 * fps), min(n, int((t1 if t1 is not None else n / fps) * fps))
+    out = []
+    for i0 in range(lo, max(lo + 1, hi - w + 1), st):
+        f, face = describe(g, an, i0, min(hi, i0 + w))
+        out.append((i0 / fps, min(hi, i0 + w) / fps, f, face))
+    return out
+
+
+class Library:
+    """Labelled examples → nearest-neighbour names. Built fresh from output/labels.json each time."""
+
+    def __init__(self, examples):
+        """examples: [(name, set_key, feature dict)]"""
+        self.names = [e[0] for e in examples]
+        self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 13))
+
+    def name(self, f, k=5):
+        """(name, confidence 0..1) or ("unknown", 0)."""
+        if not self.names:
+            return "unknown", 0.0
+        d = np.linalg.norm(self.X - _vec(f), axis=1)
+        near = np.argsort(d)[:k]
+        if d[near[0]] > C.RECOGNIZE_LIMIT:
+            return "unknown", 0.0
+        votes = {}
+        for j in near:
+            votes[self.names[j]] = votes.get(self.names[j], 0.0) + 1.0 / (d[j] + 1e-3)
+        best = max(votes, key=votes.get)
+        return best, round(votes[best] / sum(votes.values()), 2)
+
+
+def recognize(an, feats, lib):
+    """Video → list of sets: {t0, t1, name, facing, conf, set}. Names come from the label library."""
     wins = []
-    for i0 in range(0, max(1, n - w + 1), st):
-        lab, face, conf, _ = classify(g, an, i0, min(n, i0 + w))
-        wins.append((i0 / fps, min(n, i0 + w) / fps, lab, face, conf))
+    for t0, t1, f, face in windows(an, feats):
+        if f is None:
+            continue
+        lab, conf = ("rest", 0.5) if resting(f) else lib.name(f)
+        wins.append((t0, t1, lab, face, conf))
     sets = []
     for t0, t1, lab, face, conf in wins:
-        if lab in ("none", "rest"):
+        if lab == "rest":
             continue
         if sets and sets[-1]["name"] == lab and t0 <= sets[-1]["t1"] + 0.01:
             s = sets[-1]
