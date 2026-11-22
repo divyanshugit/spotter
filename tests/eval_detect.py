@@ -120,14 +120,6 @@ def synth(name, yaw=0, fps=30, dur=30.0, seed=0):
     return lm.astype(np.float32), drives
 
 
-def track(P, V, fps):
-    """Rep segmenter under test → list of reps (frame indices)."""
-    if hasattr(R, "track"):
-        return R.track(P, V, fps)
-    kind, sig, _ = R.choose_signal(P, V, fps)
-    return [] if kind == "hold" else R.segment(R.orient(sig, P, fps), fps)[0]
-
-
 def pix(lm):
     return lm[:, :, :2].astype(float) * 480, np.where(np.isfinite(lm[:, :, 0]), lm[:, :, 2], 0.0)
 
@@ -136,15 +128,6 @@ def an_of(lm, fps):
     an = A.series(lm, fps)
     an.update(sample_fps=fps, n=len(lm))
     return an, A.pose_features(lm)
-
-
-def pose10(an, F, t0, t1):
-    """10 fps cached pose (torso units around the hip) → a 33-landmark array for the rep segmenter."""
-    i0, i1 = int(t0 * 10), int(t1 * 10)
-    P = np.full((i1 - i0, 33, 2), np.nan)
-    P[:, A.FEAT] = F[i0:i1].reshape(-1, 12, 2)
-    P[:, :, 1] += np.asarray(an["hip_y"][i0:i1])[:, None]
-    return P * 100, np.where(np.isfinite(P[:, :, 0]), 1.0, 0.0)
 
 
 def match(a, b, tol):
@@ -254,7 +237,7 @@ def main():
     for nm in MOVES:
         for yaw in (0, 45, 90):
             lm, drv = synth(nm, yaw, 30, seed=yaw)
-            reps = track(*pix(lm), 30)
+            reps = R.track(*pix(lm), 30)
             if not len(drv):
                 holds += len(reps)
                 continue
@@ -269,8 +252,8 @@ def main():
     for s in [s for s in sets if s["reps"] and s["reps"] >= 3]:
         an, F = data[s["source"]]
         a, b = max(0, s["t0"] - 2), s["t1"] + 2
-        d1 = [a + r["drive"] / 10 for r in track(*pose10(an, F, a, b), 10)]
-        d2 = [s["t0"] + r["drive"] / 10 for r in track(*pose10(an, F, s["t0"], s["t1"]), 10)]
+        d1 = [a + r["drive"] / 10 for r in R.track(*X.pose_at(an, F, a, b), 10)]
+        d2 = [s["t0"] + r["drive"] / 10 for r in R.track(*X.pose_at(an, F, s["t0"], s["t1"]), 10)]
         trim += match([x for x in d2 if s["t0"] + 1 < x < s["t1"] - 1], d1, 0.5)
         mo = [json.loads(p.read_text()) for p in cache_dir(src(s["source"])).glob("motion_*.json")]
         mo = [m for m in mo if m.get("v") == R.VERSION and overlap(m["t0"], m["t1"], s["t0"], s["t1"]) > 0]

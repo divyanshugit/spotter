@@ -7,17 +7,20 @@ the wrists travel, and whether the body changes height.
 Every manually labelled range becomes examples, so any exercise you label once can be recognised
 from then on. A window takes the name of its nearest labelled examples. If none are close it's
 "unknown" (shown on the verification sheet for you to name), never a guess. Low movement → "rest".
-Consecutive windows with the same name merge into sets.
+Sets come from one smoothed decode over the windows (Viterbi: names, unknown, rest; switching
+costs C.SET_SWITCH), so a long rep cycle can't flip a set mid-rep. An unknown run is kept only if it
+repeats (a real exercise worth naming, not fiddling with the camera); edges snap to the reps.
 """
 import numpy as np
 
-from spotter.analyse.pose import smooth
+from spotter.analyse.pose import FEAT, smooth
+from spotter.analyse.reps import REPEATS, movement, periodicity, track
 from spotter.core import config as C
 
 J = {k: i for i, k in enumerate([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28])}
 
 
-WIN_S, STEP_S, MIN_SET_S = 4.0, 2.0, 4.0
+WIN_S, STEP_S = 4.0, 2.0
 
 
 def _pt(F, j):
@@ -119,49 +122,87 @@ class Library:
         """examples: [(name, set_key, feature dict)]"""
         self.names = [e[0] for e in examples]
         self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 13))
+        self.classes = sorted(set(self.names))
+        self.limit = {c: C.RECOGNIZE_LIMIT for c in self.classes}
 
-    def name(self, f, k=5):
-        """(name, confidence 0..1) or ("unknown", 0)."""
-        if not self.names:
-            return "unknown", 0.0
+    def costs(self, f):
+        """{name: distance to its nearest example / its limit}: below 1 = recognisable."""
         d = np.linalg.norm(self.X - _vec(f), axis=1)
-        near = np.argsort(d)[:k]
-        if d[near[0]] > C.RECOGNIZE_LIMIT:
+        names = np.array(self.names)
+        return {c: float(d[names == c].min()) / self.limit[c] for c in self.classes}
+
+    def name(self, f):
+        """(name, confidence 0..1) or ("unknown", 0): confidence = margin to the runner-up."""
+        c = sorted(self.costs(f).items(), key=lambda kv: kv[1]) if self.classes else []
+        if not c or c[0][1] > 1:
             return "unknown", 0.0
-        votes = {}
-        for j in near:
-            votes[self.names[j]] = votes.get(self.names[j], 0.0) + 1.0 / (d[j] + 1e-3)
-        best = max(votes, key=votes.get)
-        return best, round(votes[best] / sum(votes.values()), 2)
+        return c[0][0], round(min(1.0, (c[1][1] if len(c) > 1 else 2.0) - c[0][1]), 2)
+
+
+def pose_at(an, feats, t0, t1):
+    """Cached 10 fps pose (torso units around the hip, plus hip height) → (P (N, 33, 2), V) for reps."""
+    fps = an["sample_fps"]
+    i0, i1 = int(t0 * fps), min(an["n"], int(t1 * fps))
+    P = np.full((max(0, i1 - i0), 33, 2), np.nan)
+    P[:, FEAT] = feats[i0:i1].reshape(-1, 12, 2)
+    P[:, :, 1] += np.asarray(an["hip_y"][i0:i1])[:, None]
+    return P, np.where(np.isfinite(P[:, :, 0]), 1.0, 0.0)
+
+
+def _decode(cost):
+    """Viterbi over windows: cost (W, S) → best state per window with C.SET_SWITCH per change."""
+    W, S = cost.shape
+    acc, back = cost[0].copy(), np.zeros((W, S), int)
+    for w in range(1, W):
+        stay = acc[:, None] + C.SET_SWITCH * (1 - np.eye(S))
+        back[w] = np.argmin(stay, 0)
+        acc = stay[back[w], np.arange(S)] + cost[w]
+    path = [int(np.argmin(acc))]
+    for w in range(W - 1, 0, -1):
+        path.append(int(back[w][path[-1]]))
+    return path[::-1]
 
 
 def recognize(an, feats, lib):
-    """Video → list of sets: {t0, t1, name, facing, conf, set}. Names come from the label library."""
-    wins = []
-    for t0, t1, f, face in windows(an, feats):
-        if f is None:
+    """Video → sets: {t0, t1, name, facing, conf, reps (10 fps, absolute s), set}. Names come from the
+    label library; unknown sets only when the movement repeats."""
+    fps = an["sample_fps"]
+    wins = windows(an, feats)
+    if not wins:
+        return []
+    states = [*lib.classes, "unknown", "rest"]
+    cost = np.full((len(wins), len(states)), 3.0)
+    for w, (_, _, f, _) in enumerate(wins):
+        if f is None or resting(f):
+            cost[w, -1] = 0.0
             continue
-        lab, conf = ("rest", 0.5) if resting(f) else lib.name(f)
-        wins.append((t0, t1, lab, face, conf))
-    sets = []
-    for t0, t1, lab, face, conf in wins:
-        if lab == "rest":
-            continue
-        if sets and sets[-1]["name"] == lab and t0 <= sets[-1]["t1"] + 0.01:
-            s = sets[-1]
-            s["t1"], s["_c"] = t1, s["_c"] + [conf]
-            s["_f"].append(face)
+        cost[w, :len(lib.classes)] = [min(v, 3.0) for v in lib.costs(f).values()] if lib.classes else []
+        cost[w, -2] = 1.0
+    path, out = _decode(cost), []
+    for w, k in enumerate(path):
+        if out and out[-1]["_k"] == k and w == out[-1]["_w"] + 1:
+            out[-1].update(_w=w, t1=wins[w][1])
         else:
-            sets.append(dict(t0=t0, t1=t1, name=lab, _c=[conf], _f=[face]))
-    out = []
-    for s in sets:
-        if s["t1"] - s["t0"] < MIN_SET_S:
+            out.append(dict(_k=k, _w=w, _w0=w, t0=wins[w][0], t1=wins[w][1]))
+    sets = []
+    for s in out:
+        name = states[s.pop("_k")]
+        w0, w1 = s.pop("_w0"), s.pop("_w")
+        if name == "rest":
             continue
-        faces = s.pop("_f")
-        s["facing"] = max(set(faces), key=faces.count)
-        s["conf"] = round(float(np.mean(s.pop("_c"))), 2)
-        s["t0"], s["t1"] = round(s["t0"], 1), round(s["t1"], 1)
-        out.append(s)
-    for k, s in enumerate(out, 1):
+        P, V = pose_at(an, feats, max(0.0, s["t0"] - 2), s["t1"] + 2)
+        if name == "unknown" and periodicity(movement(P, V, fps)[0], fps)[0] < REPEATS:
+            continue                                            # not repeating: fiddling, walking about
+        base = max(0.0, s["t0"] - 2)
+        reps = [{k: base + r[k] / fps for k in ("start", "drive", "top", "end")} for r in track(P, V, fps)]
+        reps = [r for r in reps if s["t0"] <= r["drive"] <= s["t1"]]
+        if reps:
+            s["t0"], s["t1"] = reps[0]["start"], reps[-1]["end"]
+        faces = [wins[w][3] for w in range(w0, w1 + 1) if wins[w][2] is not None]
+        confs = [lib.name(wins[w][2])[1] for w in range(w0, w1 + 1) if wins[w][2] is not None]
+        sets.append(dict(t0=round(s["t0"], 1), t1=round(s["t1"], 1), name=name,
+                         facing=max(set(faces), key=faces.count) if faces else "?",
+                         conf=round(float(np.mean(confs)), 2) if confs else 0.0, reps=reps))
+    for k, s in enumerate(sets, 1):
         s["set"] = k
-    return out
+    return sets

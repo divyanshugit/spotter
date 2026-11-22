@@ -1,11 +1,8 @@
-"""MediaPipe pose landmarks → activity, reps, visibility, sets (pure functions).
+"""MediaPipe pose landmarks → activity, visibility, framing and torso-normalised joints (pure functions).
 """
 import warnings
 
 import numpy as np
-from scipy.signal import find_peaks
-
-from spotter.core import config as C
 
 SH, HIPS, WR = [11, 12], [23, 24], [15, 16]
 
@@ -77,42 +74,3 @@ def pose_features(lm):
     hp, sh = xy[:, HIPS].mean(1), xy[:, SH].mean(1)
     torso = np.maximum(np.linalg.norm(sh - hp, axis=1), 0.05)[:, None, None]
     return ((xy[:, FEAT] - hp[:, None]) / torso).reshape(len(lm), -1).astype(np.float32)
-
-
-def reps(sig, fps):
-    """Rep peak indices (highest point of the movement) in a vertical-position signal."""
-    s = np.asarray(sig, float)
-    if len(s) < 2 * fps:
-        return np.array([], int)
-    s = smooth(s - smooth(s, 4 * fps), 3)
-    sd = s.std()
-    if sd < 1e-4:
-        return np.array([], int)
-    pk, _ = find_peaks(-s, distance=max(1, int(0.8 * fps)), prominence=0.8 * sd)
-    return pk
-
-
-def rep_clarity(pk):
-    if len(pk) < 2:
-        return 0.0
-    iv = np.diff(pk)
-    return float(np.clip(1 - iv.std() / iv.mean(), 0, 1) * min(1.0, len(pk) / 4))
-
-
-def sets(act, fps, thr=C.SET_ACTIVITY, min_s=C.MIN_SET_S):
-    """Continuous runs of high activity → [(i0, i1)], short gaps (<1 s) merged."""
-    hi = np.asarray(act) > thr
-    runs, i = [], 0
-    while i < len(hi):
-        if hi[i]:
-            j = i
-            while j < len(hi) and hi[j]:
-                j += 1
-            if runs and i - runs[-1][1] < fps:
-                runs[-1][1] = j
-            else:
-                runs.append([i, j])
-            i = j
-        else:
-            i += 1
-    return [(a, b) for a, b in runs if b - a >= min_s * fps]

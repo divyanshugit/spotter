@@ -66,20 +66,20 @@ def test_revisions_keep_invariants():
     assert [p for p in E.problems(edl) if "exercise" not in p and "source" not in p] == []
 
 
-def test_reps_and_scoring_synthetic():
+def test_sets_and_candidates_synthetic():
+    from spotter.analyse.exercises import Library, recognize
     fps, n = 10, 600
-    t = np.arange(n) / fps
-    hip = 2 + 0.3 * np.sin(2 * np.pi * t / 2.5)                  # a rep every 2.5 s
-    pk = A.reps(hip, fps)
-    assert 20 <= len(pk) <= 26 and A.rep_clarity(pk) > 0.8
-    act = np.where((t > 10) & (t < 40), 0.8, 0.05)
-    assert A.sets(act, fps) == [(101, 400)]
-    an = dict(sample_fps=fps, n=n, meta=dict(duration=60.0, fps=60), cuts=[30.0],
-              activity=act.tolist(), visibility=[0.95] * n, sharpness=[100.0] * n, motion=[0.001] * n,
-              luma=[120.0] * n, hip_y=hip.tolist(), wrist_y=[0.0] * n, cx=[.5] * n, cy=[.5] * n, bw=[.3] * n, bh=[.8] * n)
-    cands = K.propose(an, np.zeros((n, 24), np.float32), "v.mp4")
-    assert cands and all(11.5 <= c["t"] <= 38.5 and abs(c["t"] - 30) >= 1.5 for c in cands)
-    assert all(0.5 < c["score"] <= 1 for c in cands)
+    P, V = _pose(n, fps, lambda t: np.where((t > 10) & (t < 40), (1 - np.cos(2 * np.pi * t / 2.5)) / 2, 0))
+    lm = np.concatenate([P / 600, V[:, :, None]], 2).astype(np.float32)
+    an = A.series(lm, fps)
+    an.update(sample_fps=fps, n=n, meta=dict(duration=60.0, fps=60), cuts=[30.0], sharpness=[100.0] * n,
+              motion=[0.001] * n, luma=[120.0] * n)
+    feats = A.pose_features(lm)
+    sets = recognize(an, feats, Library([]))                     # nothing labelled: a repeating unknown set
+    assert [s["name"] for s in sets] == ["unknown"]
+    assert abs(sets[0]["t0"] - 10) <= 1.5 and abs(sets[0]["t1"] - 40) <= 1.5 and 10 <= len(sets[0]["reps"]) <= 12
+    cands = K.propose(an, feats, "v.mp4")
+    assert cands and all(10 <= c["t"] <= 40 and abs(c["t"] - 30) >= 1.5 for c in cands)
     pool = K.finalize(cands)
     assert pool[0]["id"] == "c1" and all("exercise" in c for c in pool)
 
@@ -178,7 +178,9 @@ def _pose(n, fps, hip_cycle, wobble=None):
     P[:, [15, 16], 1] = 300 - lift[:, None] + (wobble(t)[:, None] if wobble else 0)   # wrists (the bar)
     P[:, [13, 15], 0], P[:, [14, 16], 0] = 100, 120
     P[:, 11, 0] += 60 * hip_cycle(t)                             # torso swings forward: hip angle changes
-    return P, np.ones((n, 33))
+    V = np.zeros((n, 33))
+    V[:, [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]] = 1.0  # the joints we draw; the rest unseen
+    return P, V
 
 
 def test_reps_any_movement_and_holds():

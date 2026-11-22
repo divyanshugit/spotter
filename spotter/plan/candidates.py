@@ -3,8 +3,8 @@
 import cv2
 import numpy as np
 
-from spotter.analyse import pose as A
 from spotter.analyse import quality as Q
+from spotter.analyse.exercises import Library, recognize
 from spotter.core import config as C
 
 
@@ -44,29 +44,29 @@ def framing(a, sl, z=1.0):
     return float(size * np.clip(edge / 0.04 + 0.5, 0, 1))
 
 
-def effort(a, sl, signal, clarity):
+def effort(a, sl, clarity):
     """Visible work: a real rep stroke (amplitude) while staying in place (not walking)."""
-    sig = a[signal][sl]
+    sig = a["hip_y"][sl]
     amp = np.clip((sig.max() - sig.min()) / 0.5, 0, 1)
     walk = np.clip(np.ptp(a["cx"][sl]) / 0.25, 0, 1)
     return float(amp * (1 - walk) * (0.5 + 0.5 * clarity))
 
 
-def candidate_at(an, a, feats, src, t, set_bounds, nreps=0, clarity=0.0, signal="hip_y"):
+def candidate_at(an, a, feats, src, t, set_bounds, nreps=0, clarity=0.0):
     fps, n, dur = an["sample_fps"], an["n"], an["meta"]["duration"]
     c, hw = int(round(t * fps)), int(C.CAND_HALF_S * fps)
     i0, i1 = max(0, c - hw), min(n, c + hw + 1)
     sl = slice(i0, i1)
     z = rescue_zoom(a["bh"][sl].mean())
     fr = framing(a, sl, z)
-    m = dict(effort=effort(a, sl, signal, clarity), activity=a["activity"][sl].mean(), rep_clarity=clarity,
+    m = dict(effort=effort(a, sl, clarity), activity=a["activity"][sl].mean(), rep_clarity=clarity,
              visibility=a["visibility"][sl].mean(), framing=fr, sharpness=a["sharp_n"][sl].mean(),
              stability=a["stab"][sl].mean())
     f = feats[sl]
     f = np.nanmean(f, 0) if np.isfinite(f).any() else np.zeros(feats.shape[1])
     lo, hi = max(set_bounds[0], C.EDGE_S), min(set_bounds[1], dur - C.EDGE_S)
     return dict(source=src, t=round(t, 3), bounds=[round(lo, 3), round(hi, 3)], limit=[0.0, round(dur, 3)],
-                reps=int(nreps), signal=signal, fps=an["meta"]["fps"],
+                reps=int(nreps), fps=an["meta"]["fps"],
                 score=round(score(m) * (0.7 + 0.3 * a["expo"][sl].mean()), 4),
                 **{k: round(float(v), 4) for k, v in m.items()},
                 crop_center=[round(float(a["cx"][sl].mean()), 4), round(float(a["cy"][sl].mean()), 4)],
@@ -80,33 +80,23 @@ def candidate_at(an, a, feats, src, t, set_bounds, nreps=0, clarity=0.0, signal=
 
 
 def propose(an, feats, src):
-    """All non-rejected candidates in one video."""
-    a, fps, dur = arrays(an), an["sample_fps"], an["meta"]["duration"]
+    """All non-rejected candidates in one video: one per rep of every repeating set (unlabelled footage)."""
+    a, dur = arrays(an), an["meta"]["duration"]
     cuts, hw, out = np.asarray(an["cuts"], float), C.CAND_HALF_S, []
-    for i0, i1 in A.sets(a["activity"], fps):
-        best = (np.array([], int), 0.0, "hip_y")
-        for sig in ("hip_y", "wrist_y"):
-            pk = A.reps(a[sig][i0:i1], fps)
-            cl = A.rep_clarity(pk)
-            if (cl, len(pk)) > (best[1], len(best[0])):
-                best = (pk, cl, sig)
-        pk, clar, sig = best
-        if len(pk) < 2:          # no clean reps: sample the set every 2 s (rep_clarity stays 0)
-            pk, clar = np.arange(int(hw * fps), i1 - i0 - int(hw * fps), 2 * fps), 0.0
-        for p in pk:
-            t = float((i0 + p) / fps)
-            if t - hw < i0 / fps or t + hw > i1 / fps:      # window must stay inside the set
-                continue
+    fps = an["sample_fps"]
+    for s in recognize(an, feats, Library([])):
+        for r in s["reps"]:
+            t = r["drive"]
             if t - hw < C.EDGE_S or t + hw > dur - C.EDGE_S:
                 continue
-            sl = slice(max(0, i0 + p - int(hw * fps)), i0 + p + int(hw * fps) + 1)
+            sl = slice(max(0, int((t - hw) * fps)), int((t + hw) * fps) + 1)
             if a["visibility"][sl].mean() < C.MIN_VISIBILITY or a["bh"][sl].mean() < C.MIN_RAW_H:
                 continue
             if np.median(a["sharpness"][sl]) < a["sharp_thr"]:
                 continue
             if ((cuts > t - hw) & (cuts < t + hw)).any():
                 continue
-            out.append(candidate_at(an, a, feats, src, t, (i0 / fps, i1 / fps), len(pk), clar, sig))
+            out.append(candidate_at(an, a, feats, src, t, (s["t0"], s["t1"]), len(s["reps"]), 0.8))
     return out
 
 
@@ -114,7 +104,7 @@ def cluster(cands):
     """Rough exercise signature: k-means on normalized pose features."""
     if not cands:
         return
-    X = np.array([c["feat"] + [1.0 if c["signal"] == "wrist_y" else 0.0] for c in cands], np.float32)
+    X = np.array([c["feat"] for c in cands], np.float32)
     X = (X - X.mean(0)) / (X.std(0) + 1e-6)
     k = int(min(C.MAX_CLUSTERS, max(1, len(cands) // 5)))
     if k == 1:

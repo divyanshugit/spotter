@@ -9,8 +9,7 @@ import tempfile
 import cv2
 import numpy as np
 
-from spotter.analyse import pose as A
-from spotter.analyse.video import analysis, model_path
+from spotter.analyse.video import model_path
 from spotter.core import config as C
 from spotter.core.edl import beat_len, cut_frames
 from spotter.core.ff import QUIET, ffmpeg
@@ -87,17 +86,10 @@ def strip_png(edl, n, out, k=6, w=200):
     return out
 
 
-def sets_overview(vids, out, w=160):
-    """One thumbnail per detected set across all videos (catalogue of what exercises exist)."""
-    rows, thumbs = [], []
-    for v in vids:
-        an = analysis(v)
-        if not an:
-            continue
-        fps, m = an["sample_fps"], meta(v)
-        for i0, i1 in A.sets(an["activity"], fps):
-            t0, t1 = i0 / fps, i1 / fps
-            rows.append((f"s{len(rows) + 1}", v, t0, t1))
+def sets_overview(rows, out, w=160):
+    """One thumbnail per detected set across all videos (catalogue of what exercises exist).
+    rows: [(id, video, t0, t1)]"""
+    thumbs = []
     for sid, v, t0, t1 in rows[:30]:
         m = meta(v)
         h = int(w * m["height"] / m["width"]) // 2 * 2
@@ -113,7 +105,7 @@ def sets_overview(vids, out, w=160):
     thumbs += [blank] * (-len(thumbs) % cols)
     sheet = np.vstack([np.hstack(thumbs[r:r + cols]) for r in range(0, len(thumbs), cols)])
     cv2.imwrite(str(out), sheet, [cv2.IMWRITE_JPEG_QUALITY, 80])
-    return rows, out
+    return out
 
 
 def scan_video(src, out, every=None, w=110, cols=12, max_tiles=72, start=0.0, end=None):

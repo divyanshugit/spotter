@@ -57,10 +57,7 @@ EDGE_S = 3.0                    # ignore first/last 3 s of each file
 CAND_HALF_S = 1.5               # candidate scoring window = rep peak ± this
 
 
-SET_ACTIVITY = 0.35             # activity threshold for a "set"
-
-
-MIN_SET_S = 3.0
+SET_SWITCH = 1.5               # cost of changing name between windows (in units of a class limit)
 REST_JOINT_DEG = 20.0          # no joint travels more than this in a 4 s window → rest
 RECOGNIZE_LIMIT = 0.6          # nearest labelled example further than this → "unknown" (calibrated on labels)
 

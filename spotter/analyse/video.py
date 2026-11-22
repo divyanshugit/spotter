@@ -96,7 +96,6 @@ _an = {}
 
 
 def analysis(src):
-    pass
     if src not in _an:
         p = cache_dir(src) / "analysis.json"
         _an[src] = json.loads(p.read_text()) if p.exists() else None

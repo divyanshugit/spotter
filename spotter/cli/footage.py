@@ -19,10 +19,8 @@ def cmd_exercises(a):
     auto = []
     for v in vids:
         an, feats = analyze_video(v)
-        for s_ in recognize(an, feats, lib):
-            if s_["t1"] - s_["t0"] >= 6:
-                auto.append(dict(source=v, t0=s_["t0"], t1=s_["t1"], name=s_["name"], facing=s_["facing"],
-                                 conf=s_["conf"], auto=True))
+        auto += [dict(source=v, t0=s_["t0"], t1=s_["t1"], name=s_["name"], facing=s_["facing"], conf=s_["conf"],
+                      auto=True) for s_ in recognize(an, feats, lib)]
     L.save_auto(auto)
     used = L.load(unknown=True)
     mm = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
@@ -55,7 +53,10 @@ def cmd_scan(a):
 def cmd_sets(a):
     d = run_dir()
     vids, _ = inputs()
-    rows, out = sets_overview(vids, d / "sets.jpg")
+    lib = L.library(L.load_manual())
+    found = [(v, s_["t0"], s_["t1"]) for v in vids for s_ in recognize(*analyze_video(v), lib)]
+    rows = [(f"s{k}", *r) for k, r in enumerate(found, 1)]
+    out = sets_overview(rows, d / "sets.jpg")
     line = []
     for sid, v, t0, t1 in rows:
         line.append(f"{sid}:{Path(v).stem[-4:]}@{t0:.0f}-{t1:.0f}")
