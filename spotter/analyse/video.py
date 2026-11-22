@@ -48,7 +48,7 @@ def frames(meta, fps, width):
 def scene_detector():
     """Hard-cut detector on the sampled frames (PySceneDetect ContentDetector)."""
     cd = ContentDetector(threshold=C.SCENE_THRESHOLD, min_scene_len=C.SAMPLE_FPS)
-    return lambda i, fr: bool(cd.process_frame(FrameTimecode(i, C.SAMPLE_FPS), fr))
+    return lambda i, fr: bool(cd.process_frame(FrameTimecode(i, float(C.SAMPLE_FPS)), fr))
 
 
 def analyze_video(path, log=print):

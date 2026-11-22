@@ -268,11 +268,13 @@ def main():
                     if f is not None])
     cv = [lb.name(f)[0] == nm for nm in MOVES for yaw in (45, 90)
           for _, _, f, _ in X.windows(*an_of(synth(nm, yaw, 10, seed=7)[0], 10)) if f is not None]
-    dl = [s for s in sets if s["family"] == "deadlift"]
-    lb = X.Library([(s["family"], (s["source"], w0), f) for s in sets if s["family"] and
-                    (s["family"] != "deadlift" or s["source"] == "IMG_7125") for w0, _, f, _ in wins(s) if f is not None])
-    rv = [n == "deadlift" for s in dl if s["source"] != "IMG_7125" for n, _ in win_names(lb, wins(s))]
-    row("cross-view syn/real", f"{np.mean(cv):.0%} / {np.mean(rv):.0%}", "≥90% / ≥90%", np.mean(cv) >= .9 and np.mean(rv) >= .9)
+    dirs = []                                    # real: learn deadlift from one camera, name the other's sets
+    for seen in ("IMG_7125", "IMG_7126"):
+        lb = X.Library([(s["family"], (s["source"], w0), f) for s in sets if s["family"] and
+                        (s["family"] != "deadlift" or s["source"] == seen) for w0, _, f, _ in wins(s) if f is not None])
+        dirs.append(all(majority([n for n, _ in win_names(lb, wins(s))]) == "deadlift"
+                        for s in sets if s["family"] == "deadlift" and s["source"] != seen))
+    row("cross-view syn/real", f"{np.mean(cv):.0%} / {sum(dirs)} of 2 dirs", "≥90% / 2 of 2", np.mean(cv) >= .9 and all(dirs))
     row("speed s (recognize)", f"{speed:.1f}", "<5", speed < 5)
     print(f"{'metric':<26}{'value':<28}{'target':<16}")
     print("\n".join(ROWS))
