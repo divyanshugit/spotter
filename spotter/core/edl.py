@@ -9,7 +9,6 @@ edl.json helpers: load/save, timeline math, invariants.
 """
 import json
 
-
 PUNCH_ZOOM = 1.12
 
 
@@ -38,14 +37,14 @@ def span_from_forward(clip, bl, fwd):
     return t + freeze_s(clip, bl)
 
 
-def post_filters(clip, fps, W, H):
+def post_filters(clip, fps, W, H, bl):
     """Filters applied after the clip's time remap (setpts) and fps."""
     fx, f = clip.get("fx") or {}, []
     if fx.get("rewind"):
         f.append(f"split[fw][rw];[rw]reverse,setpts=(PTS-STARTPTS)/{REWIND_SPEED:g}[rv];"
                  f"[fw][rv]concat=n=2:v=1:a=0,fps={fps}")
     if fx.get("freeze"):
-        f.append(f"tpad=stop_mode=clone:stop_duration={fx['freeze_s']:.4f}")
+        f.append(f"tpad=stop_mode=clone:stop_duration={freeze_s(clip, bl):.4f}")
     if fx.get("punch") is not None:
         p, z = fx["punch"], PUNCH_ZOOM
         f.append(f"scale=w='iw*if(gte(t,{p:.3f}),{z},1)':h='ih*if(gte(t,{p:.3f}),{z},1)':eval=frame,"
@@ -66,8 +65,10 @@ def save(edl, path):
         json.dump(edl, f, indent=2)
 
 
-def beat_len(edl):
-    return 60.0 / edl["music"]["bpm"]
+def beat_len(edl_or_music):
+    """Seconds per beat, from an edl or a music window dict."""
+    m = edl_or_music.get("music", edl_or_music)
+    return 60.0 / m["bpm"]
 
 
 def retime(edl):
@@ -91,7 +92,7 @@ def set_ramp(clip, bl):
     clip["ramp"] = [a, b, s]: a s of source at 1x, b s at speed s, the rest at 1x; total = beats*bl."""
     r, T = clip["rep"], forward_time(clip, bl)
     b0, b1 = r["start"] - 0.05, r["top"] + 0.15
-    b, s, lead = b1 - b0, 0.5, min(0.4, T * 0.15)
+    b, s, lead = b1 - b0, 0.5, min(0.4, T * 0.15, max(b0, 0.0))     # can't lead in before the file starts
     rest = T - lead - b / s
     if rest < 0:
         s = b / max(T - lead, 0.2)
@@ -105,14 +106,18 @@ def set_ramp(clip, bl):
     return clip
 
 
-def source_span(clip, bl):
+def timeline_at(clip: dict, t: float) -> float:
+    """Source time t → seconds after the clip's cut (forward footage; ramp = 1x · slow · 1x)."""
+    d = t - clip["in"]
+    if not clip.get("ramp"):
+        return d / clip["speed"]
+    a, b, s = clip["ramp"]
+    return min(d, a) + min(max(d - a, 0), b) / s + max(d - a - b, 0)
+
+
+def source_span(clip: dict, bl: float) -> float:
     """Timeline seconds this clip occupies, computed from its source window (ramps + fx included)."""
-    if clip.get("ramp"):
-        a, b, s = clip["ramp"]
-        fwd = a + b / s + (clip["out"] - clip["in"] - a - b)
-    else:
-        fwd = (clip["out"] - clip["in"]) / clip["speed"]
-    return span_from_forward(clip, bl, fwd)
+    return span_from_forward(clip, bl, timeline_at(clip, clip["out"]))
 
 
 def set_inout(clip, bl):

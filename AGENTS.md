@@ -17,26 +17,17 @@ ffmpeg (Homebrew) · Python 3.11 (`.venv`) · MediaPipe Pose (landmarks + segmen
 4. **Edit**: `render`
 5. **Review and fix**: self-review + `sync` on every save, then `check` / `story` / `beats` / `cuts` → revise → `render --final`
 
-## Modules (`spotter/`)
-| Module | Role |
+## Modules (`spotter/`, one package per pipeline step)
+| Package | Modules |
 |---|---|
-| `cli.py` | entry point; all side effects |
-| `analyze.py` | 10 fps pose + quality pass, cached per file hash |
-| `activity.py`, `quality.py` | pose → activity / visibility / bbox; sharpness, stability, exposure |
-| `recognize.py` | rule-based exercise recognition per set (+ facing) |
-| `labels.py` | manual labels / `skip` vetoes + auto labels; candidates per real rep |
-| `motion.py` | frame-accurate rep segmentation (start/drive/top, grind), cached |
-| `candidates.py` | scoring (effort, framing, rescue zoom), balanced top-N pool |
-| `music.py` | beats, downbeats, drop, window choice; **beat analyzer** (`accents`, `beat_map`) |
-| `story.py` | music × arc → per-slot intents (cut refinement, target, tempo, fx, text) |
-| `sync.py` | drives (reps or motion-energy peaks) → strongest reachable hits (in-point, ±12% speed) |
-| `planner.py` | arc pattern → story intents → selection, speed, fx, titles, punch-ins |
-| `edl.py`, `fx.py` | timing math: in/out on reps, ramps, freeze/rewind/punch, cut offset, invariants |
-| `revise.py` | `swap` / `set` / `insert` / `moment` / `autofix` |
-| `grade.py` | correct (subject exposure, floor WB) → match → look → finish |
-| `typo.py`, `text.py` | titles behind the athlete (body mask), kicker line, inks |
-| `render.py` | per-clip filtergraph, one encode per clip, concat + music |
-| `inspect.py`, `review.py` | check, timeline, strip, scan, sets, cuts, exercise sheet; contact sheet, report |
+| `cli/` | `__init__` (parser) · `footage` (exercises, label, scan, sets) · `edit` (plan, swap, set, insert, look, sync, use) · `review` (render, summary, check, story, beats, candidates, sheet, timeline, strip, cuts) · `common` (runs, inputs, parsing) |
+| `core/` | `config` · `ff` (ffmpeg/ffprobe, `probe`, `decode`: the only frame decoder) · `edl` (EDL model + all timing maths: in/out, ramps, fx, `timeline_at`, invariants) |
+| `analyse/` | `video` (10 fps pose + quality pass, cached) · `pose` · `quality` · `exercises` (recognition) · `labels` · `reps` (frame-accurate reps) · `music` (beats, drop, beat analyzer, `load_track`) |
+| `plan/` | `story` (music → intents) · `candidates` · `planner` · `sync` (drives → hits) · `revise` (swap/set/insert/autofix, `ReviseError`) |
+| `edit/` | `grade` · `titles` (text behind the athlete) · `render` |
+| `review/` | `measure` (check + flags) · `sheets` (all review images) · `report` |
+
+Dependencies point one way: `cli` → `review`/`edit`/`plan` → `analyse` → `core`. No function-local imports of spotter modules (heavy libraries like mediapipe/librosa may be imported lazily).
 
 ## Commands (all print ≤30 lines)
 ```
@@ -76,7 +67,7 @@ The agent's context is the scarcest resource. Video analysis is cheap in code an
 - After a render, report only the clips that changed
 
 **Read code narrowly**
-- `grep` for functions and read only the relevant lines; keep modules <300 lines (`cli.py` is over; split it when you next touch it)
+- `grep` for functions and read only the relevant lines; keep modules <300 lines; delete dead code rather than keeping fallbacks; run `.venv/bin/ruff check spotter tests` before committing
 - When changing text design, bump `TYPO_VERSION`; when changing render filters, bump `RENDER_VERSION`, or cached clips won't refresh
 
 ## Review checklist

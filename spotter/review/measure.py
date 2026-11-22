@@ -1,15 +1,15 @@
 from spotter.analyse.video import analysis, value_at
 from spotter.core import config as C
 from spotter.core.edl import beat_len, cut_frames
+from spotter.plan.sync import edl_accents, score
 
 
 def measure(edl):
     """Per-clip measurements + flags (pure reads of cached analysis)."""
     bl, fps, rows = beat_len(edl), edl["fps"], []
     cf = cut_frames(edl)
-    from spotter.plan.sync import edl_accents, score
     acc = edl_accents(edl)                        # beat analyzer (cached per music window)
-    for c, (start, nf, _) in zip(edl["clips"], cf):
+    for c, (start, _, _) in zip(edl["clips"], cf):
         an = analysis(c["source"])
         r = dict(id=c["id"], sec=c.get("section", ""), flags=[])
         if an:

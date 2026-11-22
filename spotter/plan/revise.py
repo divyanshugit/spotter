@@ -1,20 +1,25 @@
 """EDL revision commands: swap / set (edit edl in place, never re-analyze).
 """
+from spotter.analyse.video import analyze_video
 from spotter.core import config as C
 from spotter.core.edl import beat_len, retime, set_inout
+from spotter.plan.candidates import arrays, candidate_at
 from spotter.plan.planner import make_clip
+from spotter.review.measure import measure
+
+
+class ReviseError(ValueError):
+    """A revision that can't be applied (bad clip number, no candidate, …)."""
 
 
 def _clip(edl, n):
     if not 1 <= n <= len(edl["clips"]):
-        raise SystemExit(f"no clip {n} (have 1–{len(edl['clips'])})")
+        raise ReviseError(f"no clip {n} (have 1–{len(edl['clips'])})")
     return edl["clips"][n - 1]
 
 
 def moment(src, t0, t1, name="moment"):
     """A candidate for an exact source moment (e.g. the camera being switched off at the end)."""
-    from spotter.analyse.video import analyze_video
-    from spotter.plan.candidates import arrays, candidate_at
     an, feats = analyze_video(src)
     c = candidate_at(an, arrays(an), feats, src, (t0 + t1) / 2, (t0, t1))
     c.update(id="manual", exercise=name, t=t1, bounds=[t0, t1], rep=None, pin_end=t1)   # ends exactly at t1
@@ -28,7 +33,7 @@ def swap(edl, pool, n, more_energy=False, with_id=None, at=None):
         cand = moment(*at)
     elif with_id:
         if with_id not in byid:
-            raise SystemExit(f"unknown candidate {with_id}")
+            raise ReviseError(f"unknown candidate {with_id}")
         cand = byid[with_id]
     else:
         used = {c.get("cand") for c in clips}
@@ -46,7 +51,7 @@ def swap(edl, pool, n, more_energy=False, with_id=None, at=None):
                 cand = max(opts, key=lambda c: (c["activity"], c["score"]) if more_energy else (c["score"], c["activity"]))
                 break
         if cand is None:
-            raise SystemExit("no suitable unused candidate" + (" with more energy" if more_energy else ""))
+            raise ReviseError("no suitable unused candidate" + (" with more energy" if more_energy else ""))
     new = make_clip(cand, old["beats"], old["speed"], old.get("section", "swap"), bl)
     clips[n - 1] = new
     retime(edl)
@@ -61,10 +66,10 @@ def set_clip(edl, n, beats=None, speed=None, move=None, zoom=None, text=None, te
         if absorb:                                  # …or in a specific clip (keeps the drop on its beat)
             k = absorb - 1
         if k < 0:
-            raise SystemExit("only one clip; cannot change its length")
+            raise ReviseError("only one clip; cannot change its length")
         nb = clips[k]
         if nb["beats"] - (beats - c["beats"]) < 1:
-            raise SystemExit(f"clip {k + 1} would drop below 1 beat")
+            raise ReviseError(f"clip {k + 1} would drop below 1 beat")
         nb["beats"] -= beats - c["beats"]
         if nb.get("ramp") is not None:
             nb["ramp"] = []
@@ -98,7 +103,7 @@ def set_clip(edl, n, beats=None, speed=None, move=None, zoom=None, text=None, te
     set_inout(c, bl)
     if move is not None:
         if not 1 <= move <= len(clips):
-            raise SystemExit(f"--move must be 1–{len(clips)}")
+            raise ReviseError(f"--move must be 1–{len(clips)}")
         clips.insert(move - 1, clips.pop(n - 1))
         lo, hi = sorted((n, move))
         changed = list(range(lo, hi + 1))
@@ -111,7 +116,6 @@ FIXABLE = {"missed-drive", "dead-lead-in", "static-cut", "tiny", "edge", "low-vi
 
 def autofix(edl, pool, rounds=2):
     """Self-review: measure every clip; swap flagged ones for the best alternative. Returns change log."""
-    from spotter.review.measure import measure
     log = []
     for _ in range(rounds):
         bad = [r for r in measure(edl) if FIXABLE & set(r["flags"])]
@@ -122,7 +126,7 @@ def autofix(edl, pool, rounds=2):
             before = edl["clips"][n - 1].get("cand")
             try:
                 swap(edl, pool, n)
-            except SystemExit:
+            except ReviseError:
                 continue
             after = edl["clips"][n - 1].get("cand")
             if after != before:
@@ -132,13 +136,12 @@ def autofix(edl, pool, rounds=2):
 
 def insert(edl, n, cand, beats, section=None):
     """Insert a clip at position n, taking its beats from the clip before it (timeline length unchanged)."""
-    from spotter.plan.planner import make_clip
     bl, clips = beat_len(edl), edl["clips"]
     if not 2 <= n <= len(clips) + 1:
-        raise SystemExit(f"insert position must be 2–{len(clips) + 1}")
+        raise ReviseError(f"insert position must be 2–{len(clips) + 1}")
     prev = clips[n - 2]
     if prev["beats"] - beats < 1:
-        raise SystemExit(f"clip {n - 1} has only {prev['beats']} beats")
+        raise ReviseError(f"clip {n - 1} has only {prev['beats']} beats")
     prev["beats"] -= beats
     if prev.get("ramp") is not None:
         prev["ramp"] = []

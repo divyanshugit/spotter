@@ -12,6 +12,7 @@ FORMAT = "vertical"
 FPS = 30
 
 
+SCENE_THRESHOLD = 27.0          # PySceneDetect ContentDetector: hard cuts inside a source video
 SAMPLE_FPS = 10
 
 

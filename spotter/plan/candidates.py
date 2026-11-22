@@ -2,9 +2,10 @@
 """
 import cv2
 import numpy as np
+
 from spotter.analyse import pose as A
-from spotter.core import config as C
 from spotter.analyse import quality as Q
+from spotter.core import config as C
 
 
 def arrays(an):

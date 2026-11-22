@@ -6,11 +6,12 @@ Each rep is split into start → drive (concentric) → top, giving the exact fr
 begins, the frame of fastest drive (the "hit" an editor cuts to), and how hard the rep was (grind).
 """
 import json
-import subprocess
+
 import numpy as np
 from scipy.signal import find_peaks, savgol_filter
-from spotter.core.ff import QUIET
 
+from spotter.analyse.video import model_path
+from spotter.core.ff import decode
 
 JOINTS = {  # name: (a, b, c) → angle at b
     "hip": [(11, 23, 25), (12, 24, 26)],
@@ -24,6 +25,7 @@ PRIMARY = {"deadlift": "hip", "bent-over row": "elbow", "rowing": "knee", "curl"
 
 
 WIDTH = 480
+VERSION = 1                 # bump when segmentation changes → motion caches recompute
 
 
 def _angle(P, a, b, c):
@@ -36,22 +38,14 @@ def _decode_pose(src, t0, t1, meta):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from spotter.analyse.video import model_path
     h = int(round(WIDTH * meta["height"] / meta["width"] / 2)) * 2
     fps = meta["fps"] or 30
-    cmd = ["ffmpeg", *QUIET, "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", src, "-an",
-           "-vf", f"scale={WIDTH}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
     opts = vision.PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model_path())),
                                         running_mode=vision.RunningMode.VIDEO, num_poses=1)
-    pts, vis, n = [], [], WIDTH * h * 3
+    pts, vis = [], []
     with vision.PoseLandmarker.create_from_options(opts) as pl:
-        i = 0
-        while True:
-            buf = p.stdout.read(n)
-            if len(buf) < n:
-                break
-            img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.frombuffer(buf, np.uint8).reshape(h, WIDTH, 3))
+        for i, fr in enumerate(decode(src, WIDTH, h, pix="rgb24", ss=t0, t=t1 - t0)):
+            img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(fr))
             r = pl.detect_for_video(img, int(i * 1000 / fps))
             if r.pose_landmarks:
                 L = r.pose_landmarks[0]
@@ -60,9 +54,6 @@ def _decode_pose(src, t0, t1, meta):
             else:
                 pts.append([(np.nan, np.nan)] * 33)
                 vis.append([0.0] * 33)
-            i += 1
-    p.stdout.close()
-    p.wait()
     return np.array(pts, float), np.array(vis, float), fps
 
 
@@ -128,7 +119,9 @@ def analyze_range(src, t0, t1, name, meta, cache_dir):
     """Cached per labelled range: reps (absolute seconds) + per-frame speed for cut placement."""
     key = cache_dir / f"motion_{name.replace(' ', '_')}_{t0:.1f}_{t1:.1f}.json"
     if key.exists():
-        return json.loads(key.read_text())
+        out = json.loads(key.read_text())
+        if (out.get("width"), out.get("v")) == (WIDTH, VERSION):
+            return out
     P, V, fps = _decode_pose(src, t0, t1, meta)
     kind = next((v for k, v in PRIMARY.items() if k in name.lower()), None)   # "deadlift heavy" → hip
     if kind is None:
@@ -136,7 +129,7 @@ def analyze_range(src, t0, t1, name, meta, cache_dir):
     sig, conf = signal(P, V, kind)
     reps, speed = segment(sig, fps)
     sp = speed / (np.percentile(speed, 95) + 1e-6)
-    out = dict(src=src, t0=t0, t1=t1, name=name, kind=kind, fps=fps, conf=float(np.mean(conf)),
+    out = dict(v=VERSION, width=WIDTH, src=src, t0=t0, t1=t1, name=name, kind=kind, fps=fps, conf=float(np.mean(conf)),
                speed=np.round(np.clip(sp, 0, 1.5), 3).tolist(),
                reps=[{k: (t0 + v / fps if k in ("start", "drive", "top", "end") else v) for k, v in r.items()}
                      for r in reps])

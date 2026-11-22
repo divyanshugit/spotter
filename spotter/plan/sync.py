@@ -6,21 +6,21 @@ range, else from peaks of frame-difference motion energy. The music side comes f
 movement) and the in-point so drives land on the strongest real hits the clip can reach.
 """
 import json
+
 import numpy as np
 from scipy.signal import find_peaks
 
+from spotter.analyse.music import accents
+from spotter.analyse.video import cache_dir
+from spotter.core.edl import beat_len, forward_time, timeline_at
+from spotter.core.ff import decode
 
 ON, HALF = 0.045, 0.035          # tolerance (s): ≈ ±2.5 frames on a beat, ±2 on an eighth
 
 
 def events(clip):
-    from spotter.analyse.video import cache_dir
     src, out = clip["source"], []
-    try:
-        files = sorted(cache_dir(src).glob("motion_*.json"))
-    except Exception:
-        files = []
-    for f in files:
+    for f in sorted(cache_dir(src).glob("motion_*.json")):
         mo = json.loads(f.read_text())
         if mo["t0"] - 1 <= clip["peak"] <= mo["t1"] + 1:
             out += [r["drive"] for r in mo["reps"]]
@@ -36,19 +36,12 @@ def events(clip):
 
 def flow_events(src, t0, t1, fps=30):
     """No rep analysis (carry, ski-erg, …): accents = peaks of frame-difference motion energy, cached."""
-    import subprocess
-
-    from spotter.analyse.video import cache_dir
-    from spotter.core.ff import QUIET
     t0 = max(0.0, t0)
-    key = cache_dir(src) / f"flow_{t0:.2f}_{t1:.2f}.json"
+    W, H = 96, 160
+    key = cache_dir(src) / f"flow_{t0:.2f}_{t1:.2f}_{fps}_{W}x{H}.json"
     if key.exists():
         return json.loads(key.read_text())
-    W, H = 96, 160
-    raw = subprocess.run(["ffmpeg", *QUIET, "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", src, "-vf",
-                          f"fps={fps},scale={W}:{H},format=gray", "-f", "rawvideo", "-"],
-                         capture_output=True).stdout
-    fr = np.frombuffer(raw, np.uint8)[: len(raw) // (W * H) * W * H].reshape(-1, H, W).astype(np.float32)
+    fr = np.array(list(decode(src, W, H, vf=f"fps={fps}", pix="gray", ss=t0, t=t1 - t0)), np.float32)
     ev = []
     if len(fr) > fps // 2:
         e = np.abs(np.diff(fr, axis=0)).mean((1, 2))
@@ -59,23 +52,8 @@ def flow_events(src, t0, t1, fps=30):
     return ev
 
 
-def to_out(clip, t):
-    """Source time → seconds after the cut (forward part; ramps handled)."""
-    d = t - clip["in"]
-    if clip.get("ramp"):
-        a, b, s = clip["ramp"]
-        if d <= a:
-            return d
-        if d <= a + b:
-            return a + (d - a) / s
-        return a + b / s + (d - a - b)
-    return d / clip["speed"]
-
-
 def edl_accents(edl):
     """Beat-analyzer slots (eighths) for the edit's music window, cached."""
-    from spotter.core.edl import beat_len
-    from spotter.analyse.music import accents
     m, bl = edl["music"], beat_len(edl)
     return accents(m["file"], m["start"], bl, int(round(m["duration"] / bl)))
 
@@ -88,7 +66,7 @@ def score(clip, bl, ev=None, acc=None):
     errs, strength = [], 0.0
     for t in ev:
         if clip["in"] <= t <= clip["out"]:
-            o = to_out(clip, t)
+            o = timeline_at(clip, t)
             if 0.03 < o < span - 0.03:
                 e = o / bl - round(o / bl)
                 errs.append(e)
@@ -110,7 +88,6 @@ def optimize(clip, bl, acc=None):
     ev = events(clip)
     if not ev:
         return False
-    from spotter.core.edl import forward_time
     T = forward_time(clip, bl)
     base_s, base_in = clip["speed"], clip["in"]
     lo, hi = clip["bounds"]
@@ -148,7 +125,6 @@ def optimize(clip, bl, acc=None):
 
 
 def apply(edl):
-    from spotter.core.edl import beat_len
     bl = beat_len(edl)
     out, acc = [], edl_accents(edl)
     for n, c in enumerate(edl["clips"], 1):

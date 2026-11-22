@@ -9,7 +9,6 @@ Music character of a slot (from music.accents, one value per eighth):
 """
 import numpy as np
 
-
 SUB = 2                                              # accents are per eighth
 
 

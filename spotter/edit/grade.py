@@ -9,12 +9,15 @@
               sky/roof (cyans/blues) cooled and calmed, foliage desaturated → athlete separates from the gym.
 4. Finish   · gentle vignette, fine grain, light top/bottom fades (applied after speed so grain stays alive).
 """
-import tempfile
+from functools import lru_cache
 from pathlib import Path
+
 import cv2
 import numpy as np
-from spotter.core.ff import ffmpeg
 
+from spotter.analyse.video import analysis
+from spotter.core import config as C
+from spotter.core.ff import decode, probe
 
 SUBJECT_TARGET = 0.54          # subject mean gray (0..1) after correction ≈ L* 52: healthy skin on screen
 
@@ -22,11 +25,9 @@ SUBJECT_TARGET = 0.54          # subject mean gray (0..1) after correction ≈ L
 MAX_LIFT = 1.8                 # never brighten the subject more than this (noise / banding)
 
 
-_stats = {}
 
 
 def _bbox_at(src, t):
-    from spotter.analyse.video import analysis
     an = analysis(src)
     if not an:
         return 0.5, 0.5, 0.3, 0.6
@@ -37,22 +38,20 @@ def _bbox_at(src, t):
 def subject_stats(clip):
     """(subject gray 0..1, floor BGR 0..1) from a frame at the clip's peak, measured on the athlete."""
     t = min(max(clip.get("peak", clip["in"]), clip["in"]), clip["out"])
-    key = (clip["source"], round(t, 2))
-    if key not in _stats:
-        with tempfile.TemporaryDirectory() as d:
-            ffmpeg(["-ss", f"{t:.3f}", "-i", clip["source"], "-frames:v", "1", "-vf", "scale=270:-2", f"{d}/s.png"])
-            img = cv2.imread(f"{d}/s.png")
-        if img is None:
-            _stats[key] = (SUBJECT_TARGET, (0.5, 0.5, 0.5))
-        else:
-            h, w = img.shape[:2]
-            cx, cy, bw, bh = _bbox_at(clip["source"], t)
-            x0, x1 = int(w * (cx - bw * 0.3)), int(w * (cx + bw * 0.3))      # inner torso/limbs, not background
-            y0, y1 = int(h * (cy - bh * 0.35)), int(h * (cy + bh * 0.35))
-            sub = img[max(0, y0):max(y0 + 2, y1), max(0, x0):max(x0 + 2, x1)].astype(np.float32) / 255
-            floor = img[int(h * 0.90):, :].reshape(-1, 3).astype(np.float32) / 255
-            _stats[key] = (float(sub.mean()), tuple(float(v) for v in np.median(floor, 0)))
-    return _stats[key]
+    return _stats_at(clip["source"], round(t, 2))
+
+
+@lru_cache(maxsize=512)
+def _stats_at(src, t):
+    m = probe(src)
+    w, h = 270, int(round(270 * m["height"] / m["width"] / 2)) * 2
+    img = next(decode(src, w, h, ss=t, t=0.2))
+    cx, cy, bw, bh = _bbox_at(src, t)
+    x0, x1 = int(w * (cx - bw * 0.3)), int(w * (cx + bw * 0.3))      # inner torso/limbs, not background
+    y0, y1 = int(h * (cy - bh * 0.35)), int(h * (cy + bh * 0.35))
+    sub = img[max(0, y0):max(y0 + 2, y1), max(0, x0):max(x0 + 2, x1)].astype(np.float32) / 255
+    floor = img[int(h * 0.90):, :].reshape(-1, 3).astype(np.float32) / 255
+    return float(sub.mean()), tuple(float(v) for v in np.median(floor, 0))
 
 
 def correct_filters(stats):
@@ -103,7 +102,6 @@ VIGNETTE = {"clean": 0.0, "film": 0.30, "moody": 0.40, "golden": 0.22}   # max c
 def finish_png(W, H, fade, vig, u, v):
     """One cached overlay: light top/bottom edge fades + a soft radial vignette centred on the athlete.
     Drawn by hand (ffmpeg's vignette turns far corners pure black when its centre is moved)."""
-    from spotter.core import config as C
     key = f"fin_{W}x{H}_{fade:.2f}_{vig:.2f}_{u:.2f}_{v:.2f}.png"
     p = Path(C.CACHE).resolve() / key
     if not p.exists():

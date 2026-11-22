@@ -3,16 +3,18 @@
 import hashlib
 import json
 import os
-import subprocess
 import urllib.request
 from pathlib import Path
+
 import cv2
 import numpy as np
+from scenedetect import FrameTimecode
+from scenedetect.detectors import ContentDetector
+
 from spotter.analyse import pose as A
-from spotter.core import config as C
 from spotter.analyse import quality as Q
-from spotter.core.ff import QUIET
-from spotter.core.ff import probe
+from spotter.core import config as C
+from spotter.core.ff import decode, probe
 
 
 def file_hash(path):
@@ -40,49 +42,13 @@ def model_path():
 
 def frames(meta, fps, width):
     h = int(round(width * meta["height"] / meta["width"] / 2)) * 2
-    cmd = ["ffmpeg", *QUIET, "-i", meta["path"], "-an", "-vf", f"fps={fps},scale={width}:{h}",
-           "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    n = width * h * 3
-    try:
-        while True:
-            buf = p.stdout.read(n)
-            if len(buf) < n:
-                break
-            yield np.frombuffer(buf, np.uint8).reshape(h, width, 3)
-    finally:
-        p.stdout.close()
-        p.wait()
+    return decode(meta["path"], width, h, vf=f"fps={fps}")
 
 
 def scene_detector():
-    """Hard-cut detector on sampled frames: PySceneDetect ContentDetector, HSV-histogram fallback."""
-    state = {"cd": None, "prev": None}
-    try:
-        from scenedetect.detectors import ContentDetector
-        state["cd"] = ContentDetector(threshold=27.0, min_scene_len=C.SAMPLE_FPS)
-    except Exception:
-        pass
-
-    def hist_cut(fr):
-        hsv = cv2.cvtColor(fr, cv2.COLOR_BGR2HSV)
-        h = cv2.calcHist([hsv], [0, 1], None, [32, 32], [0, 180, 0, 256])
-        cv2.normalize(h, h)
-        prev, state["prev"] = state["prev"], h
-        return prev is not None and cv2.compareHist(prev, h, cv2.HISTCMP_BHATTACHARYYA) > 0.5
-
-    def detect(i, fr):
-        if state["cd"] is not None:
-            try:
-                from scenedetect import FrameTimecode
-                return bool(state["cd"].process_frame(FrameTimecode(i, C.SAMPLE_FPS), fr))
-            except Exception:
-                try:
-                    return bool(state["cd"].process_frame(i, fr))
-                except Exception:
-                    state["cd"] = None
-        return hist_cut(fr)
-    return detect
+    """Hard-cut detector on the sampled frames (PySceneDetect ContentDetector)."""
+    cd = ContentDetector(threshold=C.SCENE_THRESHOLD, min_scene_len=C.SAMPLE_FPS)
+    return lambda i, fr: bool(cd.process_frame(FrameTimecode(i, C.SAMPLE_FPS), fr))
 
 
 def analyze_video(path, log=print):
@@ -90,7 +56,9 @@ def analyze_video(path, log=print):
     d = cache_dir(path)
     out = d / "analysis.json"
     if out.exists():
-        return json.loads(out.read_text()), np.load(d / "pose.npy")
+        an = json.loads(out.read_text())
+        if (an.get("sample_fps"), an.get("width")) == (C.SAMPLE_FPS, C.ANALYSIS_WIDTH):   # settings changed → redo
+            return an, np.load(d / "pose.npy")
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
@@ -115,7 +83,7 @@ def analyze_video(path, log=print):
                 cuts.append(round(i / C.SAMPLE_FPS, 2))
     lm = np.array(lms, dtype=np.float32).reshape(-1, 33, 3)
     r = lambda xs: [round(x, 4) for x in xs]
-    analysis = dict(meta=meta, hash=d.name, sample_fps=C.SAMPLE_FPS, n=len(lm), cuts=cuts,
+    analysis = dict(meta=meta, hash=d.name, sample_fps=C.SAMPLE_FPS, width=C.ANALYSIS_WIDTH, n=len(lm), cuts=cuts,
                     sharpness=r(sharp), luma=r(lum), motion=r(motion), **A.series(lm, C.SAMPLE_FPS))
     feats = A.pose_features(lm)
     d.mkdir(parents=True, exist_ok=True)

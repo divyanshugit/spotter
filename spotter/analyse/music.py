@@ -1,6 +1,13 @@
 """BPM, beats, downbeats, energy, drop detection (librosa) + 60 s window choice (pure).
 """
+import json
+from hashlib import sha1
+from pathlib import Path
+
 import numpy as np
+
+from spotter.analyse.video import file_hash
+from spotter.core import config as C
 
 
 def analyze_track(path):
@@ -28,6 +35,17 @@ def analyze_track(path):
             best, drop_i = s, i
     return dict(file=str(path), duration=round(dur, 3), beats=np.round(bt, 4).tolist(), phase=phase,
                 energy=np.round(E, 3).tolist(), drop=round(float(bt[drop_i]), 4))
+
+
+def load_track(path):
+    """Cached analyze_track (keyed by the file's hash)."""
+    p = Path(C.CACHE) / f"music_{file_hash(path)}.json"
+    if p.exists():
+        return json.loads(p.read_text())
+    p.parent.mkdir(exist_ok=True)
+    tr = analyze_track(path)
+    p.write_text(json.dumps(tr))
+    return tr
 
 
 def choose_window(track, length=60.0, from_start=False):
@@ -60,13 +78,8 @@ def accents(path, start, beat, n_beats, sub=2):
     Percussive part only (HPSS) → kick (low band) and snare/clap (mid-high band) onset strength,
     sampled ±35 ms around each slot, normalised 0..1. Returns per-slot dicts + a combined `hit` weight
     (strong kick/snare/downbeat ≈ 1, quiet off-beat ≈ 0) that sync uses to place drives on real hits."""
-    import json
-    from hashlib import sha1
-    from pathlib import Path
-
     import librosa
 
-    from spotter.core import config as C
     key = Path(C.CACHE) / f"accents_{sha1(f'{path}{start:.4f}{beat:.6f}{n_beats}{sub}'.encode()).hexdigest()[:12]}.json"
     if key.exists():
         return json.loads(key.read_text())

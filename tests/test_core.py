@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 
 from spotter.analyse import pose as A
-from spotter.plan import candidates as K
-from spotter.core import edl as E
 from spotter.analyse.music import choose_window
+from spotter.core import edl as E
+from spotter.plan import candidates as K
 from spotter.plan.planner import pattern, plan
 from spotter.plan.revise import set_clip, swap
 

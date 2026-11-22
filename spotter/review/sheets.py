@@ -5,15 +5,16 @@ timeline  → one PNG: music energy, beats, cuts, sections, per-clip effort
 strip N   → one PNG row: 6 frames across clip N with the detected pose drawn on
 """
 import tempfile
+
 import cv2
 import numpy as np
+
+from spotter.analyse import pose as A
+from spotter.analyse.video import analysis, model_path
 from spotter.core import config as C
-from spotter.analyse.video import analysis
 from spotter.core.edl import beat_len, cut_frames
-from spotter.core.ff import ffmpeg
+from spotter.core.ff import QUIET, ffmpeg
 from spotter.edit.render import crop_filter, meta
-
-
 
 
 def timeline_png(edl, out, track=None):
@@ -57,7 +58,6 @@ def strip_png(edl, n, out, k=6, w=200):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from spotter.analyse.video import model_path
     c = edl["clips"][n - 1]
     ow, oh = C.SIZES[edl["format"]]
     h = int(w * oh / ow) // 2 * 2
@@ -89,7 +89,6 @@ def strip_png(edl, n, out, k=6, w=200):
 
 def sets_overview(vids, out, w=160):
     """One thumbnail per detected set across all videos (catalogue of what exercises exist)."""
-    from spotter.analyse import pose as A
     rows, thumbs = [], []
     for v in vids:
         an = analysis(v)
@@ -121,7 +120,6 @@ def scan_video(src, out, every=None, w=110, cols=12, max_tiles=72, start=0.0, en
     """Timestamped grid of one video (a frame every few seconds) so the editor can see what happens when."""
     import subprocess
 
-    from spotter.core.ff import QUIET
     m = meta(src)
     end = min(end or m["duration"], m["duration"])
     every = every or max(1.0, (end - start) / max_tiles)
@@ -147,7 +145,6 @@ def cut_sheet(edl, video, out, w=90):
     """Every cut as a pair: last frame before | first frame after (from the rendered montage)."""
     import subprocess
 
-    from spotter.core.ff import QUIET
     cf = cut_frames(edl)
     bounds = [s for s, _, _ in cf[1:]]
     ow, oh = C.SIZES[edl["format"]]

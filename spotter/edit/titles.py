@@ -7,14 +7,15 @@ cuts the letters wherever the person is, so head and shoulders pass in front of 
 Letters rise in one by one with a soft ease, the word pushes in slowly with the clip, and a
 touch of blur + grain makes the type share the footage's texture instead of floating on top.
 """
-from pathlib import Path
-from PIL import ImageFont
 import subprocess
+from pathlib import Path
+
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
-from spotter.core.ff import QUIET
+from PIL import Image, ImageDraw, ImageFont
 
+from spotter.analyse.video import model_path
+from spotter.core.ff import QUIET, decode
 
 FONTS = ["/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
          "/System/Library/Fonts/Avenir Next Condensed.ttc", "/System/Library/Fonts/HelveticaNeue.ttc"]
@@ -38,18 +39,7 @@ INKS = {
 
 
 def read_frames(path, W, H):
-    p = subprocess.Popen(["ffmpeg", *QUIET, "-i", str(path), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
-                         stdout=subprocess.PIPE)
-    n = W * H * 3
-    try:
-        while True:
-            buf = p.stdout.read(n)
-            if len(buf) < n:
-                break
-            yield np.frombuffer(buf, np.uint8).reshape(H, W, 3)
-    finally:
-        p.stdout.close()
-        p.wait()
+    return decode(path, W, H)
 
 
 def person_masks(path, W, H, fps):
@@ -57,7 +47,6 @@ def person_masks(path, W, H, fps):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from spotter.analyse.video import model_path
     opts = vision.PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model_path())),
                                         running_mode=vision.RunningMode.VIDEO, num_poses=1,
                                         output_segmentation_masks=True)

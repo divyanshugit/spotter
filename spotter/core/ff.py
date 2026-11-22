@@ -6,7 +6,9 @@ import json
 import os
 import shlex
 import subprocess
+from collections.abc import Iterator
 
+import numpy as np
 
 for _d in ("/opt/homebrew/bin", "/usr/local/bin"):          # Homebrew may not be on PATH
     if os.path.isdir(_d) and _d not in os.environ.get("PATH", "").split(":"):
@@ -33,6 +35,28 @@ def ffmpeg(args):
     if p.returncode:
         tail = p.stderr.strip().splitlines()[-1:] or ["(no stderr)"]
         raise RuntimeError(f"ffmpeg failed: {tail[0]} (see {_log})")
+
+
+def decode(path, w: int, h: int, vf: str = "", pix: str = "bgr24", ss: float | None = None,
+           t: float | None = None) -> Iterator[np.ndarray]:
+    """Yield raw frames (h, w, channels). Raises if ffmpeg fails, so a broken decode is never cached."""
+    ch = {"gray": 1, "rgb24": 3, "bgr24": 3}[pix]
+    seek = (["-ss", f"{ss:.3f}"] if ss is not None else []) + (["-t", f"{t:.3f}"] if t is not None else [])
+    scale = f"scale={w}:{h}"
+    cmd = ["ffmpeg", *QUIET, *seek, "-i", str(path), "-an", "-vf", f"{vf},{scale}" if vf else scale,
+           "-f", "rawvideo", "-pix_fmt", pix, "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    n, done = w * h * ch, False
+    try:
+        while len(buf := p.stdout.read(n)) == n:
+            yield np.frombuffer(buf, np.uint8).reshape(h, w, ch) if ch > 1 else np.frombuffer(buf, np.uint8).reshape(h, w)
+        done = True
+    finally:
+        p.stdout.close()
+        err = p.stderr.read().decode(errors="replace").strip()
+        p.stderr.close()
+        if p.wait() and done:
+            raise RuntimeError(f"ffmpeg decode failed for {path}: {err.splitlines()[-1:] or '?'}")
 
 
 def ffprobe(path):

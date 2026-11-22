@@ -3,14 +3,16 @@
 import hashlib
 import json
 import shutil
+import subprocess
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
-from spotter.core import config as C
-from spotter.core.edl import cut_frames
-from spotter.edit.grade import base_filters
-from spotter.core.ff import ffmpeg
-from spotter.core.ff import probe
 
+from spotter.core import config as C
+from spotter.core.edl import beat_len, cut_frames, post_filters
+from spotter.core.ff import ffmpeg, probe
+from spotter.edit.grade import base_filters, finish
+from spotter.edit.titles import TYPO_VERSION, composite
 
 RENDER_VERSION = 10
 
@@ -18,15 +20,10 @@ RENDER_VERSION = 10
 _meta = {}
 
 
-_has = {}
-
-
+@lru_cache
 def has_filter(name):
-    if name not in _has:
-        import subprocess
-        out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
-        _has[name] = f" {name} " in out
-    return _has[name]
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    return f" {name} " in out
 
 
 def meta(src):
@@ -42,7 +39,7 @@ def subject_pos(clip, m, fmt):
     ar = ow / oh
     cx, cy = clip.get("crop_center") or (0.5, 0.5)
     z = max(1.0, float(clip.get("zoom", 1.0)))
-    cw, ch = ((H * ar, H) if W / H > ar else (W, W / ar))
+    cw, ch = ((H * ar, H) if ar < W / H else (W, W / ar))
     cw, ch = cw / z, ch / z
     x = min(max(cx * W - cw / 2, 0), W - cw)
     y = min(max(cy * H - ch / 2, 0), H - ch)
@@ -55,7 +52,7 @@ def crop_filter(clip, m, fmt):
     ar = ow / oh
     cx, cy = clip.get("crop_center") or (0.5, 0.5)
     z = max(1.0, float(clip.get("zoom", 1.0)))           # punch-in: tighter shot from the same footage
-    if W / H > ar:
+    if ar < W / H:
         cw, ch = H * ar, H
     else:
         cw, ch = W, W / ar
@@ -85,11 +82,8 @@ def filters(clip, edl, nframes, last, trf=None):
               f"fps={fps}"]
     else:
         f += [f"setpts=(PTS-STARTPTS)/{sp:g}", f"fps={fps}"]
-    from spotter.core.edl import freeze_s, post_filters
     if clip.get("fx"):
-        clip["fx"]["freeze_s"] = freeze_s(clip, 60.0 / edl["music"]["bpm"])
-        f += post_filters(clip, fps, ow, oh)
-    from spotter.edit.grade import finish
+        f += post_filters(clip, fps, ow, oh, beat_len(edl))
     # end on the beat: a short fade to black (music keeps its own 1.5 s decay)
     tail = ([f"fade=t=out:st={max(0, nframes / fps - 0.25):.3f}:d=0.25"] if last else []) + ["format=yuv420p"]
     return finish(",".join(f), g, ow, oh, subject_pos(clip, m, edl["format"])) + "," + ",".join(tail)
@@ -108,7 +102,6 @@ def render_clip(clip, edl, out, nframes, last, final, tmp, lead=0.0):
                                                         "-video_track_timescale", "15360", str(out)]
     if clip.get("text"):
         # Type that lives in the shot: lossless graded base → composite behind the athlete → one lossy encode.
-        from spotter.edit.titles import composite
         base = f"{tmp}/base{clip['id']:02d}.mkv"
         ffmpeg([*pre, "-an", "-vf", vf, "-frames:v", str(nframes), "-c:v", "ffv1", "-r", str(edl["fps"]), base])
         W, H = C.SIZES[edl["format"]]
@@ -120,7 +113,6 @@ def render_clip(clip, edl, out, nframes, last, final, tmp, lead=0.0):
 
 def clip_key(clip, edl, nframes, last, final):
     keys = ("source", "in", "out", "speed", "crop_center", "stabilize", "dim", "zoom", "peak", "text", "text_style", "text_ink", "ramp", "fx")
-    from spotter.edit.titles import TYPO_VERSION
     blob = json.dumps([RENDER_VERSION, TYPO_VERSION if clip.get("text") else 0, {k: clip.get(k) for k in keys}, edl["format"], edl["fps"], edl["grade"],
                        nframes, last, final, edl.get("cut_offset", 0)])
     return hashlib.sha1(blob.encode()).hexdigest()[:10]

@@ -7,8 +7,8 @@ the same label merge into sets; each set keeps an index so different sets (e.g. 
 Manual labels (output/labels.json) always override these.
 """
 import numpy as np
-from spotter.analyse.pose import smooth
 
+from spotter.analyse.pose import smooth
 
 J = {k: i for i, k in enumerate([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28])}
 

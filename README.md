@@ -13,7 +13,7 @@ spotter does the analysis in code: pose tracking, frame-accurate rep detection, 
 ```sh
 brew install ffmpeg
 python3.11 -m venv .venv && source .venv/bin/activate
-pip install mediapipe opencv-python scenedetect librosa numpy pillow matplotlib pytest
+pip install mediapipe opencv-python scenedetect librosa numpy pillow matplotlib scipy pytest ruff
 ```
 
 The MediaPipe pose model is downloaded to `.cache/` on first run. If your ffmpeg build lacks `vidstab`, stabilisation is skipped automatically.
@@ -127,7 +127,10 @@ You supply the track. Free options include the YouTube Audio Library, Pixabay Mu
 
 ```sh
 python -m pytest -q tests
+.venv/bin/ruff check spotter tests
 ```
+
+Code layout follows the pipeline: `spotter/analyse` → `plan` → `edit` → `review`, with `core` (config, ffmpeg, EDL timing) and `cli`.
 
 Tests cover beat-grid math, the story map (cut refinement, intents), movement-to-beat sync, EDL invariants, revisions, candidate scoring, cut offsets, punch-ins and effect timing. A smoke test renders a 5 s montage (skipped without ffmpeg).
 

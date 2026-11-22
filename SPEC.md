@@ -38,25 +38,13 @@ Prior art for reference (read it, don't depend on it): `ZiadAbdelkarim/beat-sync
 ## Repository layout
 ```
 spotter/
-  cli.py          # entry point; every subcommand (see CLI)
-  analyze.py      # 10 fps pose + quality pass, cached by file hash
-  probe.py        # ffprobe metadata, orientation, fps
-  activity.py     # pose → activity, reps (coarse), visibility, bbox
-  quality.py      # sharpness, stability, exposure scores
-  recognize.py    # automatic exercise recognition per set (+ facing)
-  labels.py       # manual labels / skip vetoes + auto labels → candidates per real rep
-  motion.py       # frame-accurate rep segmentation (start / drive / top, grind)
-  candidates.py   # scoring (effort, framing, rescue zoom), balanced pool
-  music.py        # BPM, beats, downbeats, energy, drop, window choice
-  planner.py      # arc pattern, selection, speed + fx policy → edl.json
-  edl.py, fx.py   # timing math, ramps, freeze/rewind/punch, invariants
-  revise.py       # swap / set / autofix
-  grade.py        # correct → match → look → finish
-  typo.py, text.py# titles composited behind the athlete
-  render.py       # edl.json → per-clip ffmpeg graph → montage-<date>.mp4
-  inspect.py      # check, timeline, strip, scan, sets, cuts, exercise sheet
-  review.py       # contact sheets, report.md
-  config.py       # defaults (see Config)
+  cli/            # 1 command per editing step: footage.py · edit.py · review.py · common.py (runs, inputs, parsing)
+  core/           # config.py · ff.py (ffmpeg, probe, one frame decoder) · edl.py (EDL + all timing maths, fx)
+  analyse/        # step 1: video.py (pose + quality pass, cached) · pose.py · quality.py · exercises.py
+                  #         labels.py · reps.py (frame-accurate reps) · music.py (beats, drop, beat analyzer)
+  plan/           # steps 2–3: story.py (music → intents) · candidates.py · planner.py · sync.py · revise.py
+  edit/           # step 4: grade.py · titles.py (text behind the athlete) · render.py
+  review/         # step 5: measure.py (check, flags) · sheets.py (contact, cuts, timeline, strip, scan) · report.py
 .cache/           # per-video analysis + motion, keyed by file hash
 input/  output/  tests/
 ```
@@ -91,7 +79,7 @@ Sample at **10 fps** on a downscaled copy (e.g. 640px wide) for speed. For each 
 - RMS energy curve, with **intro**, **build**, **drop/peak** and **outro** sections
 - Pick the best 60 s window of the track (the one containing the drop) unless the user asks for the start. Snap the window start to a downbeat.
 
-### 5. Plan the edit (`planner.py`)
+### 5. Plan the edit (`plan/planner.py`)
 Fill the 60 s beat grid. Workout montage rules:
 - **Arc:** the intro (first ~8 s) uses longer clips (4 beats), warm-ups or setup shots → the build uses 2-beat clips with rising intensity → the **peak** (at the drop) uses 1–2-beat clips and the hardest sets → the outro uses a single hero shot, a slow-mo rep, then a fade
 - **Hero moments:** 1–2 slow-mo clips (50% speed, 4 beats) on the heaviest reps, placed on the drop
@@ -106,7 +94,7 @@ Fill the 60 s beat grid. Workout montage rules:
 - Check: is the person clearly visible, is the form or effort visible, is there variety, does the intensity build toward the drop, is the ending strong.
 - Swap weak clips with better candidates from `.cache/.../candidates.json` by editing `edl.json`, then render.
 
-### 7. Render (`render.py`)
+### 7. Render (`edit/render.py`)
 Per clip: trim → (stabilize if `stability` is low: two-pass `vidstabdetect`/`vidstabtransform`) → crop/scale → grade → speed → concat → music → fade.
 - **Vertical (default):** 1080×1920, 30 fps. Crop centered on the **pose bounding box** (smoothed), not the frame center.
 - **Horizontal:** 1920×1080.
@@ -148,8 +136,8 @@ Invariants: clips are contiguous on the timeline, total = `music.duration`, and 
 ```
 python -m spotter exercises                         # auto-recognise sets → output/<run>/exercises.jpg
 python -m spotter label SRC@M:SS-M:SS NAME|skip     # manual label / veto (persists in output/labels.json)
-python -m spotter plan --length 20 [--format horizontal] [--from-start]
-python -m spotter run                               # plan + preview render
+python -m spotter plan --length 20 [--format horizontal] [--from-start] [--title "Kicker|Word/Payoff"]
+python -m spotter story | beats | sync | use [RUN] | insert N --at SRC@M:SS-M:SS
 python -m spotter render [--final] [--clip N] [--cut-offset -1]
 python -m spotter summary | candidates | check | timeline | strip N | sheet | cuts | scan SRC | sets
 python -m spotter swap N [--more-energy | --with cID]
@@ -167,7 +155,7 @@ The user will ask things like:
 
 Always edit `edl.json` and re-render; never re-run analysis for a revision. After each render, give the user the updated clip list (number, source, timestamps, one-line reason).
 
-## Config defaults (`config.py`)
+## Config defaults (`core/config.py`)
 `length=60`, `format="vertical"`, `fps=30`, `sample_fps=10`, `min_visibility=0.6`, `min_sharpness=<auto: 30th percentile>`, `slowmo_count=2`, `same_source_gap_s=10`, score weights as above.
 
 ## Quality bar (acceptance)
@@ -180,7 +168,7 @@ Always edit `edl.json` and re-render; never re-run analysis for a revision. Afte
 - 30 min of input analyzes in under ~10 min on an Apple Silicon Mac (cached thereafter)
 
 ## Conventions
-- Pure functions for analysis and scoring; all side effects in `cli.py` and `render.py`
+- Pure functions for analysis and scoring; all side effects in `cli/` and `edit/render.py`
 - Every stage reads and writes JSON so it can be inspected and re-run alone
 - Log the exact ffmpeg commands to `output/<run-id>/ffmpeg.log`
 - Never modify files in `input/`
@@ -217,3 +205,4 @@ Always edit `edl.json` and re-render; never re-run analysis for a revision. Afte
 - **Sync** (`sync.py`): events are rep drives from the motion cache, or frame-difference motion peaks when the clip has no reps. On every save, each clip's in-point and speed (±12%) are searched to maximise the music hit weight under its drives. Pinned moments may move ≤0.15 s at fixed speed. `check` shows `sync` (drives on the grid) and `hit` (mean strength), plus the `off-beat` flag.
 - **Editor tools added:** `insert`/`moment` (pinned exact moments), `set --absorb`, `set --frame-y`, `use` (switch runs). The finish uses a hand-drawn athlete-centred vignette overlay (ffmpeg's vignette blackens corners when moved off-centre). The last clip fades over 0.25 s.
 - **Known limits:** sync aligns the peak of each movement, not the whole movement. Story tempo decisions are rule-based thresholds on the beat analyzer.
+- **Code layout (Nov 2026 restructure):** packages follow the pipeline (`analyse` → `plan` → `edit` → `review`, with `core` and `cli`). One ffmpeg frame decoder (`core.ff.decode`) fails loudly, so broken decodes are never cached. Analysis and rep caches store their settings and recompute when those change. Removed: the `analyze`, `run` and `preview` commands (use `exercises` / `plan` / `render`) and the histogram scene-cut fallback.
