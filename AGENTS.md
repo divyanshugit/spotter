@@ -22,7 +22,7 @@ ffmpeg (Homebrew) · Python 3.12 via uv (`pyproject.toml`, `uv.lock`) · MediaPi
 |---|---|
 | `cli/` | `__init__` (parser) · `footage` (exercises, label, scan, sets) · `edit` (plan, swap, set, insert, look, sync, use) · `review` (render, summary, check, story, beats, candidates, sheet, timeline, strip, cuts) · `common` (runs, inputs, parsing) |
 | `core/` | `config` · `ff` (ffmpeg/ffprobe, `probe`, `decode`: the only frame decoder) · `edl` (EDL model + all timing maths: in/out, ramps, fx, `timeline_at`, invariants) |
-| `analyse/` | `video` (10 fps pose + quality pass, cached) · `pose` · `quality` · `exercises` (recognition learned from labels: nearest examples, else `unknown`) · `labels` · `reps` (frame-accurate reps for any movement: signal chosen by cross-signal agreement, drive = against gravity) · `music` (beats, drop, beat analyzer, `load_track`) |
+| `analyse/` | `video` (10 fps pose + quality pass, cached) · `pose` · `quality` · `exercises` (the one set finder: windows named from labels, Viterbi decode, reps cut sets) · `labels` · `reps` (the one rep segmenter: PC1 of the joints, 10 fps or full fps) · `music` (beats, drop, beat analyzer, `load_track`) |
 | `plan/` | `story` (music → intents) · `candidates` · `planner` · `sync` (drives → hits) · `revise` (swap/set/insert/autofix, `ReviseError`) |
 | `edit/` | `grade` · `titles` (text behind the athlete) · `render` |
 | `review/` | `measure` (check + flags) · `sheets` (all review images) · `report` |
