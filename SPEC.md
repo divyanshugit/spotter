@@ -20,7 +20,7 @@ The harness does the heavy analysis in code. The agent (Claude Code) acts as the
 | Purpose | Tool |
 |---|---|
 | Decode/encode/filters | ffmpeg (Homebrew build, includes libvidstab) |
-| Language | Python 3.11+ in `.venv` |
+| Language | Python 3.12, managed by uv (`pyproject.toml`, `uv.lock`) |
 | Body tracking / rep detection | MediaPipe Pose (Tasks API, `pose_landmarker_full.task`) |
 | Frame analysis | OpenCV |
 | Scene/camera changes | PySceneDetect |
@@ -30,8 +30,7 @@ The harness does the heavy analysis in code. The agent (Claude Code) acts as the
 Setup:
 ```
 brew install ffmpeg python
-python3 -m venv .venv && source .venv/bin/activate
-pip install mediapipe opencv-python scenedetect librosa numpy
+uv sync                     # Python 3.12 + locked dependencies
 ```
 Prior art for reference (read it, don't depend on it): `ZiadAbdelkarim/beat-synced-edit`, `scherroman/mugen`.
 
@@ -134,15 +133,15 @@ Invariants: clips are contiguous on the timeline, total = `music.duration`, and 
 
 ## CLI
 ```
-python -m spotter exercises                         # auto-recognise sets → output/<run>/exercises.jpg
-python -m spotter label SRC@M:SS-M:SS NAME|skip     # manual label / veto (persists in output/labels.json)
-python -m spotter plan --length 20 [--format horizontal] [--from-start] [--title "Kicker|Word/Payoff"]
-python -m spotter story | beats | sync | use [RUN] | insert N --at SRC@M:SS-M:SS
-python -m spotter render [--final] [--clip N] [--cut-offset -1]
-python -m spotter summary | candidates | check | timeline | strip N | sheet | cuts | scan SRC | sets
-python -m spotter swap N [--more-energy | --with cID]
-python -m spotter set N --beats|--speed|--ramp|--move|--zoom|--fx|--text|--text-style|--text-ink
-python -m spotter look clean|film|moody|golden
+uv run spotter exercises                         # auto-recognise sets → output/<run>/exercises.jpg
+uv run spotter label SRC@M:SS-M:SS NAME|skip     # manual label / veto (persists in output/labels.json)
+uv run spotter plan --length 20 [--format horizontal] [--from-start] [--title "Kicker|Word/Payoff"]
+uv run spotter story | beats | sync | use [RUN] | insert N --at SRC@M:SS-M:SS
+uv run spotter render [--final] [--clip N] [--cut-offset -1]
+uv run spotter summary | candidates | check | timeline | strip N | sheet | cuts | scan SRC | sets
+uv run spotter swap N [--more-energy | --with cID]
+uv run spotter set N --beats|--speed|--ramp|--move|--zoom|--fx|--text|--text-style|--text-ink
+uv run spotter look clean|film|moody|golden
 ```
 
 ## Revision loop (plain English → edl.json)

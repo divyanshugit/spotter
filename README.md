@@ -16,12 +16,11 @@ Code does the analysis: pose tracking, frame-accurate reps, exercise recognition
 
 ## Setup
 
-Requires macOS (Apple Silicon recommended), Homebrew and Python 3.11+.
+Requires macOS (Apple Silicon recommended), Homebrew and [uv](https://docs.astral.sh/uv/). uv installs Python 3.12 and every dependency from `pyproject.toml` / `uv.lock`.
 
 ```sh
-brew install ffmpeg
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install mediapipe opencv-python scenedetect librosa numpy scipy pillow matplotlib pytest ruff
+brew install ffmpeg uv
+uv sync
 ```
 
 The MediaPipe pose model downloads to `.cache/` on first run. If your ffmpeg build lacks `vidstab`, stabilisation is skipped.
@@ -33,9 +32,9 @@ The MediaPipe pose model downloads to `.cache/` on first run. If your ffmpeg bui
 3. Optionally, list must-include moments in `input/notes.md`, e.g. `PR deadlift 18:40 in IMG_7126.MOV`.
 
 ```sh
-python -m spotter exercises                                    # detect sets → check exercises.jpg
-python -m spotter plan --length 20 --title "Here's to|Sunday/Slowburn"
-python -m spotter render --final                               # → output/<run>/montage-<date>.mp4
+uv run spotter exercises                                       # detect sets → check exercises.jpg
+uv run spotter plan --length 20 --title "Here's to|Sunday/Slowburn"
+uv run spotter render --final                                  # → output/<run>/montage-<date>.mp4
 ```
 
 **With Claude Code:** type `/spotter make a 20s edit` (or "swap clip 7", "make it moodier", "final render") and Claude runs the loop as the editor. To run it without a chat session:
@@ -46,7 +45,7 @@ claude -p "/spotter make a 20s edit titled Here's to|Sunday/Slowburn, then final
 
 ## Commands
 
-Run as `python -m spotter <command>`. Every command prints 30 lines or fewer.
+Run as `uv run spotter <command>`. Every command prints 30 lines or fewer.
 
 **Footage**
 ```sh
@@ -108,8 +107,8 @@ Each `plan` creates `output/<run-id>/`. `use` switches between runs, and labels 
 ## Development
 
 ```sh
-python -m pytest -q tests          # beat grid, story map, sync, EDL invariants, revisions, fx timing; 5 s render smoke test
-.venv/bin/ruff check spotter tests
+uv run pytest -q                   # beat grid, story map, sync, EDL invariants, revisions, fx timing; 5 s render smoke test
+uv run ruff check                  # lint rules live in pyproject.toml
 ```
 
 ```

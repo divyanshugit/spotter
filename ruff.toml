@@ -1,7 +1,0 @@
-# Checks that catch real bugs: undefined/unused names, syntax errors, import order, common bug patterns.
-line-length = 120
-target-version = "py311"
-
-[lint]
-select = ["F", "E9", "I", "B"]
-ignore = ["B905", "B023"]   # zip(strict=) noise; lambdas used immediately inside their loop

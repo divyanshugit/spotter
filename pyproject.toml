@@ -1,0 +1,38 @@
+[project]
+name = "spotter"
+version = "0.1.0"
+description = "Beat-synced, cinematic workout montages from raw gym footage — locally, with free tools."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "librosa>=0.11",
+    "matplotlib>=3.11",
+    "mediapipe>=1.2",
+    "numpy>=2.4",
+    "opencv-python>=5.0",
+    "pillow>=13.0",
+    "scenedetect>=0.7.3",
+    "scipy>=1.17",
+]
+
+[project.scripts]
+spotter = "spotter.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# Checks that catch real bugs: undefined/unused names, syntax errors, import order, common bug patterns.
+select = ["F", "E9", "I", "B"]
+ignore = ["B905", "B023"]   # zip(strict=) noise; lambdas used immediately inside their loop
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

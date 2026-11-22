@@ -8,7 +8,7 @@ argument-hint: "[make an edit | 20s | horizontal | title: ... | look: ... | revi
 
 Code does the analysis and measures everything; you make the taste calls. Follow `AGENTS.md`: its token-budget rules are mandatory. Never read `analysis.json`, `candidates.json`, `motion_*.json`, `.cache/` or video files. Measure with text tools first; use at most one image per question.
 
-Run everything from the repo root as `.venv/bin/python -m spotter …` (below: `S …`).
+Run everything from the repo root as `uv run spotter …` (below: `S …`).
 
 ## 1. Understand the ask
 Parse `$ARGUMENTS`:

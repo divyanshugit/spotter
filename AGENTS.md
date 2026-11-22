@@ -8,7 +8,7 @@ Turn raw workout videos into a beat-synced, cinematic montage of any length (def
 - User docs: `README.md`.
 
 ## Stack
-ffmpeg (Homebrew) · Python 3.11 (`.venv`) · MediaPipe Pose (landmarks + segmentation) · OpenCV · librosa · Pillow · PySceneDetect
+ffmpeg (Homebrew) · Python 3.12 via uv (`pyproject.toml`, `uv.lock`) · MediaPipe Pose (landmarks + segmentation) · OpenCV · librosa · Pillow · PySceneDetect
 
 ## Flow (the editing pipeline)
 1. **Analyse** music (beats, drop, beat analyzer: kick/snare/accent per eighth) | workout (`exercises` → verify sheet → `label` fixes; frame-accurate reps)
@@ -31,17 +31,17 @@ Dependencies point one way: `cli` → `review`/`edit`/`plan` → `analyse` → `
 
 ## Commands (all print ≤30 lines)
 ```
-python -m spotter exercises | label SRC@M:SS-M:SS NAME|skip | scan SRC [--start --end] | sets
-python -m spotter plan [--length 20|45s|2m|1:30] [--format horizontal] [--from-start] [--title "Kicker|Word/Payoff"]
-python -m spotter story | beats | sync | use [RUN]
-python -m spotter insert N --at SRC@M:SS-M:SS --beats B --name NAME
-python -m spotter set N --absorb M | --frame-y Y
-python -m spotter summary | candidates --top 15 | check | beats | sync | timeline | strip N | sheet [--clips a-b] | cuts
-python -m spotter swap N [--more-energy | --with cID]
-python -m spotter set N --beats B | --speed S | --ramp on|off | --move P | --zoom Z | --fx "freeze=1,rewind,punch|none"
-python -m spotter set N --text "Kicker|Word" --text-style title|label --text-ink charcoal|bone
-python -m spotter look clean|film|moody|golden
-python -m spotter render [--final] [--clip N] [--cut-offset -1]
+uv run spotter exercises | label SRC@M:SS-M:SS NAME|skip | scan SRC [--start --end] | sets
+uv run spotter plan [--length 20|45s|2m|1:30] [--format horizontal] [--from-start] [--title "Kicker|Word/Payoff"]
+uv run spotter story | beats | sync | use [RUN]
+uv run spotter insert N --at SRC@M:SS-M:SS --beats B --name NAME
+uv run spotter set N --absorb M | --frame-y Y
+uv run spotter summary | candidates --top 15 | check | beats | sync | timeline | strip N | sheet [--clips a-b] | cuts
+uv run spotter swap N [--more-energy | --with cID]
+uv run spotter set N --beats B | --speed S | --ramp on|off | --move P | --zoom Z | --fx "freeze=1,rewind,punch|none"
+uv run spotter set N --text "Kicker|Word" --text-style title|label --text-ink charcoal|bone
+uv run spotter look clean|film|moody|golden
+uv run spotter render [--final] [--clip N] [--cut-offset -1]
 ```
 
 ## Token budget rules (mandatory)
@@ -67,7 +67,7 @@ The agent's context is the scarcest resource. Video analysis is cheap in code an
 - After a render, report only the clips that changed
 
 **Read code narrowly**
-- `grep` for functions and read only the relevant lines; keep modules <300 lines; delete dead code rather than keeping fallbacks; run `.venv/bin/ruff check spotter tests` before committing
+- `grep` for functions and read only the relevant lines; keep modules <300 lines; delete dead code rather than keeping fallbacks; run `uv run ruff check` and `uv run pytest -q` before committing
 - When changing text design, bump `TYPO_VERSION`; when changing render filters, bump `RENDER_VERSION`, or cached clips won't refresh
 
 ## Review checklist
