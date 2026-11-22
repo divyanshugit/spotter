@@ -23,7 +23,7 @@ WIDTH = 480
 VERSION = 4                 # bump when segmentation changes → motion caches recompute (pose is kept)
 REPEATS = 0.3               # periodicity at or above this → a repeating movement
 SINGLE = 0.5                # a non-repeating rep must move the lift point this many torso lengths
-LIFT_MIN = 0.25             # a rep moves the lift point at least this far (torsos); walking steps don't
+LIFT_MIN = 0.2              # reps move the lift point this far (torsos, median over the set); walking doesn't
 
 
 def _decode_pose(src, t0, t1, meta):
@@ -141,7 +141,8 @@ def track(P, V, fps):
         reps = segment(orient(sig, lift, fps, period), fps, period)
     else:                                                        # heavy single(s): full excursions only
         reps = segment(lift, fps, 0, floor=SINGLE)
-    reps = [r for r in reps if np.ptp(lift[r["start"]:r["end"] + 1]) >= LIFT_MIN]   # walking steps aren't reps
+    if reps and np.median([np.ptp(lift[r["start"]:r["end"] + 1]) for r in reps]) < LIFT_MIN:
+        return []                                                # steps of a walk or a carry, not reps
     up = np.gradient(savgol_filter(lift, max(5, int(fps * 0.25) | 1), 2))
     for r in reps:                                               # the drive: where the lift point rises fastest
         if lift[r["top"]] - lift[r["start"]] > LIFT_MIN / 2:

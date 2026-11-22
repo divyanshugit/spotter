@@ -14,7 +14,7 @@ repeats (a real exercise worth naming, not fiddling with the camera); edges snap
 import numpy as np
 
 from spotter.analyse.pose import FEAT, smooth
-from spotter.analyse.reps import REPEATS, movement, periodicity, track
+from spotter.analyse.reps import SINGLE, movement, track
 from spotter.core import config as C
 
 J = {k: i for i, k in enumerate([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28])}
@@ -118,8 +118,10 @@ def windows(an, feats, t0=0.0, t1=None):
 class Library:
     """Labelled examples → nearest-neighbour names. Built fresh from output/labels.json each time."""
 
-    def __init__(self, examples):
-        """examples: [(name, (source, window start s), feature dict)]"""
+    def __init__(self, examples, repless=()):
+        """examples: [(name, (source, window start s), feature dict)]; repless: names learned without reps
+        (carries, holds), whose sets may have none."""
+        self.repless = set(repless)
         self.names = [e[0] for e in examples]
         self.X = np.array([_vec(e[2]) for e in examples]) if examples else np.zeros((0, 13))
         self.classes = sorted(set(self.names))
@@ -158,6 +160,7 @@ def pose_at(an, feats, t0, t1):
     P = np.full((max(0, i1 - i0), 33, 2), np.nan)
     P[:, FEAT] = feats[i0:i1].reshape(-1, 12, 2)
     P[:, :, 1] += np.asarray(an["hip_y"][i0:i1])[:, None]
+    P[:, :, 0] *= an["meta"]["width"] / an["meta"]["height"]      # normalised x and y differ in scale
     return P, np.where(np.isfinite(P[:, :, 0]), 1.0, 0.0)
 
 
@@ -173,6 +176,23 @@ def _decode(cost):
     for w in range(W - 1, 0, -1):
         path.append(int(back[w][path[-1]]))
     return path[::-1]
+
+
+def pieces(reps, lift, base, fps):
+    """Reps define sets: split where drives are more than max(3 × median period, 10 s) apart; keep pieces
+    with ≥ 2 reps, or one rep that moves the lift point a full SINGLE excursion. No reps → [[]]."""
+    if not reps:
+        return [[]]
+    drives = np.array([r["drive"] for r in reps])
+    gap = max(3 * np.median(np.diff(drives)), 10.0) if len(drives) > 1 else 10.0
+    cut = np.flatnonzero(np.diff(drives) > gap) + 1
+    out = []
+    for p in np.split(np.arange(len(reps)), cut):
+        piece = [reps[i] for i in p]
+        i0, i1 = (int((piece[0][k] - base) * fps) for k in ("start", "end"))
+        if len(piece) >= 2 or np.ptp(lift[i0:i1 + 1]) >= SINGLE:
+            out.append(piece)
+    return out
 
 
 def recognize(an, feats, lib):
@@ -202,19 +222,21 @@ def recognize(an, feats, lib):
         w0, w1 = s.pop("_w0"), s.pop("_w")
         if name == "rest":
             continue
-        P, V = pose_at(an, feats, max(0.0, s["t0"] - 2), s["t1"] + 2)
-        if name == "unknown" and periodicity(movement(P, V, fps)[0], fps)[0] < REPEATS:
-            continue                                            # not repeating: fiddling, walking about
         base = max(0.0, s["t0"] - 2)
+        P, V = pose_at(an, feats, base, s["t1"] + 2)
         reps = [{k: base + r[k] / fps for k in ("start", "drive", "top", "end")} for r in track(P, V, fps)]
-        reps = [r for r in reps if s["t0"] <= r["drive"] <= s["t1"]]
-        if reps:
-            s["t0"], s["t1"] = reps[0]["start"], reps[-1]["end"]
-        faces = [wins[w][3] for w in range(w0, w1 + 1) if wins[w][2] is not None]
-        confs = [lib.name(wins[w][2])[1] for w in range(w0, w1 + 1) if wins[w][2] is not None]
-        sets.append(dict(t0=round(s["t0"], 1), t1=round(s["t1"], 1), name=name,
-                         facing=max(set(faces), key=faces.count) if faces else "?",
-                         conf=round(float(np.mean(confs)), 2) if confs else 0.0, reps=reps))
+        lift = movement(P, V, fps)[1]
+        for piece in pieces([r for r in reps if s["t0"] <= r["drive"] <= s["t1"]], lift, base, fps):
+            if not piece and name not in lib.repless or name == "unknown" and len(piece) < 3:
+                continue
+            t0, t1 = (piece[0]["start"], piece[-1]["top"] + np.median([r["end"] - r["top"] for r in piece])) \
+                if piece else (s["t0"], s["t1"])
+            ws = [w for w in range(w0, w1 + 1) if wins[w][2] is not None and wins[w][0] < t1 and t0 < wins[w][1]]
+            faces = [wins[w][3] for w in ws]
+            confs = [lib.name(wins[w][2])[1] for w in ws]
+            sets.append(dict(t0=round(t0, 1), t1=round(t1, 1), name=name,
+                             facing=max(set(faces), key=faces.count) if faces else "?",
+                             conf=round(float(np.mean(confs)), 2) if confs else 0.0, reps=piece))
     for k, s in enumerate(sets, 1):
         s["set"] = k
     return sets

@@ -72,7 +72,7 @@ def test_sets_and_candidates_synthetic():
     P, V = _pose(n, fps, lambda t: np.where((t > 10) & (t < 40), (1 - np.cos(2 * np.pi * t / 2.5)) / 2, 0))
     lm = np.concatenate([P / 600, V[:, :, None]], 2).astype(np.float32)
     an = A.series(lm, fps)
-    an.update(sample_fps=fps, n=n, meta=dict(duration=60.0, fps=60), cuts=[30.0], sharpness=[100.0] * n,
+    an.update(sample_fps=fps, n=n, meta=dict(duration=60.0, fps=60, width=600, height=600), cuts=[30.0], sharpness=[100.0] * n,
               motion=[0.001] * n, luma=[120.0] * n)
     feats = A.pose_features(lm)
     sets = recognize(an, feats, Library([]))                     # nothing labelled: a repeating unknown set

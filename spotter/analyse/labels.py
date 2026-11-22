@@ -28,17 +28,19 @@ def library(manual):
     """Every manually named range → recognition examples (skips are not exercises).
     Only windows that contain a detected rep teach: a label range also holds rest, walking and
     fidgeting, which must not be learned as the exercise. Holds (no reps) use the whole range."""
-    examples = []
+    examples, repless = [], set()
     for e in manual:
         if e["name"] in ("skip", "-"):
             continue
         an, feats = analyze_video(e["source"])
         lo, hi = max(e["t0"], 0.5), min(e["t1"], an["meta"]["duration"] - 0.5)
         reps = analyze_range(e["source"], lo, hi, e["name"], an["meta"], cache_dir(e["source"]))["reps"] if hi - lo >= 2 else []
+        if not reps:
+            repless.add(e["name"])
         for w0, w1, f, _ in windows(an, feats, e["t0"], e["t1"]):
             if f is not None and (not reps or any(r["start"] < w1 and w0 < r["top"] for r in reps)):
                 examples.append((e["name"], (e["source"], w0), f))
-    return Library(examples)
+    return Library(examples, repless)
 
 
 def load(unknown=False):
