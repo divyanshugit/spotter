@@ -1,0 +1,26 @@
+{
+ "note": "Drafted by the engineer from scan grids + the 10 fps rep signal. Times in seconds, tight: first rep start -> last rep end. family null = real exercise not in the label library. verified=false until the user confirms.",
+ "sets": [
+  {"source": "IMG_7125", "t0": 21.5, "t1": 58.5, "family": "deadlift", "reps": 7, "facing": "side", "verified": false, "check": "7 bottoms at ~23,30,35,41,46,52,57 s; is the 0:12 pull before the 8 s hold a rep of this set?"},
+  {"source": "IMG_7126", "t0": 24.5, "t1": 50.0, "family": "deadlift", "reps": 5, "facing": "front", "verified": false, "check": "5 bottoms at ~26,32,38,43,48 s (label ends at 48 and cuts the last)"},
+  {"source": "IMG_7126", "t0": 98.5, "t1": 126.0, "family": "deadlift", "reps": 5, "facing": "front", "verified": false, "check": "5 pulls 1:40-2:04; is the 1:22 bend (then hands on hips) a rep?"},
+  {"source": "IMG_7126", "t0": 152.5, "t1": 160.5, "family": "deadlift", "reps": 1, "facing": "front", "verified": false, "check": "one slow heavy pull ~2:34-2:39"},
+  {"source": "IMG_7127", "t0": 9.0, "t1": 57.0, "family": null, "reps": null, "facing": "front", "verified": false, "check": "front-view barbell work: which exercise, where does it start/end"},
+  {"source": "IMG_7127", "t0": 76.0, "t1": 120.0, "family": null, "reps": null, "facing": "front", "verified": false, "check": "front-view barbell work with plates 1:22-1:58: exercise and bounds"},
+  {"source": "IMG_7127", "t0": 152.5, "t1": 178.0, "family": "bent-over row", "reps": 9, "facing": "front", "verified": false, "check": "9 rows 2:34-2:57 (label says 8)"},
+  {"source": "IMG_7127", "t0": 202.5, "t1": 205.8, "family": "farmers carry", "reps": 0, "facing": "front", "verified": false, "check": "carry toward camera (hold: 0 reps)"},
+  {"source": "IMG_7127", "t0": 435.5, "t1": 743.0, "family": "rowing", "reps": 150, "facing": "side", "verified": false, "check": "strokes ~2.0 s from 7:16 to 12:23; 6:44-7:15 is strapping in / warm-up strokes"},
+  {"source": "IMG_7129", "t0": 17.5, "t1": 353.0, "family": null, "reps": null, "facing": "back", "verified": false, "check": "ski-erg from behind, continuous 0:18-5:53"},
+  {"source": "IMG_7132", "t0": 23.5, "t1": 86.0, "family": "curl", "reps": 10, "facing": "front", "verified": false, "check": "elbow flexions at ~26,33,39,45,50,57,63,69,76,83 s: 9 or 10?"}
+ ],
+ "rest": [
+  {"source": "IMG_7125", "t0": 0.0, "t1": 9.5, "what": "camera setup, walking in"},
+  {"source": "IMG_7125", "t0": 64.0, "t1": 71.0, "what": "walking to camera"},
+  {"source": "IMG_7126", "t0": 52.0, "t1": 75.0, "what": "camera handling, standing close"},
+  {"source": "IMG_7126", "t0": 128.0, "t1": 150.0, "what": "walking off, standing between sets"},
+  {"source": "IMG_7127", "t0": 59.0, "t1": 74.0, "what": "camera handling"},
+  {"source": "IMG_7127", "t0": 744.0, "t1": 752.0, "what": "standing up, walking to camera"},
+  {"source": "IMG_7129", "t0": 354.0, "t1": 367.0, "what": "walking to camera"},
+  {"source": "IMG_7132", "t0": 0.0, "t1": 16.0, "what": "camera setup, empty frame"}
+ ]
+}
