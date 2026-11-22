@@ -1,4 +1,5 @@
-"""Per-frame quality measures (pure)."""
+"""Per-frame quality measures (pure).
+"""
 import cv2
 import numpy as np
 

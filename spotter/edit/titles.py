@@ -1,20 +1,35 @@
-"""Typography that lives inside the shot.
+"""Font lookup for titles (drawn with Pillow in typo.py; no ffmpeg drawtext needed).
+
+Typography that lives inside the shot.
 
 Big condensed caps sit *behind* the athlete: a per-frame body mask (MediaPipe pose segmentation)
 cuts the letters wherever the person is, so head and shoulders pass in front of the word.
 Letters rise in one by one with a soft ease, the word pushes in slowly with the clip, and a
 touch of blur + grain makes the type share the footage's texture instead of floating on top.
 """
+from pathlib import Path
+from PIL import ImageFont
 import subprocess
-
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+from spotter.core.ff import QUIET
 
-from .ff import QUIET
-from .text import font
+
+FONTS = ["/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
+         "/System/Library/Fonts/Avenir Next Condensed.ttc", "/System/Library/Fonts/HelveticaNeue.ttc"]
+
+
+def font(size):
+    for f in FONTS:
+        if Path(f).exists():
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default()
+
 
 TYPO_VERSION = 6                                  # bump when the text design changes → titled clips re-render
+
+
 # Inks (BGR, opacity, shadow): text should belong to the scene's light, not float as flat digital white.
 INKS = {
     "charcoal": dict(color=(26, 24, 22), alpha=0.88, shadow=0.0),    # matches black roof steel; strongest on bright roofs
@@ -42,7 +57,7 @@ def person_masks(path, W, H, fps):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from .analyze import model_path
+    from spotter.analyse.video import model_path
     opts = vision.PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model_path())),
                                         running_mode=vision.RunningMode.VIDEO, num_poses=1,
                                         output_segmentation_masks=True)
@@ -147,7 +162,6 @@ def composite(base, out, text, style, W, H, fps, enc, ink="bone"):
     dur = n / fps
     fnt, track, x0, y0, cap = layout(text, masks, W, H, style)
     letters = letter_layers(text, fnt, track, x0, y0, W, H)
-    asc_main = fnt.getmetrics()[0]
     ink_top = min(ly for _, ly, _ in letters) if letters else y0     # real top edge of the drawn word
     kick = kicker_layer(kicker, W, H, W / 2, ink_top - H * 0.012) if kicker else None
     delay = 0.35 if kicker else 0.0                               # kicker lands first, then the word

@@ -7,11 +7,12 @@ the same label merge into sets; each set keeps an index so different sets (e.g. 
 Manual labels (output/labels.json) always override these.
 """
 import numpy as np
+from spotter.analyse.pose import smooth
 
-from .activity import smooth
 
-# pose_features layout: FEAT = [11,12,13,14,15,16,23,24,25,26,27,28] → (x, y) relative to hip centre / torso
 J = {k: i for i, k in enumerate([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28])}
+
+
 WIN_S, STEP_S, MIN_SET_S = 4.0, 2.0, 4.0
 
 

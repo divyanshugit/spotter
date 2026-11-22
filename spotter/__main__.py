@@ -1,3 +1,3 @@
-from .cli import main
+from spotter.cli import main
 
 main()

@@ -11,19 +11,22 @@
 """
 import tempfile
 from pathlib import Path
-
 import cv2
 import numpy as np
+from spotter.core.ff import ffmpeg
 
-from .ff import ffmpeg
 
 SUBJECT_TARGET = 0.54          # subject mean gray (0..1) after correction ≈ L* 52: healthy skin on screen
+
+
 MAX_LIFT = 1.8                 # never brighten the subject more than this (noise / banding)
+
+
 _stats = {}
 
 
 def _bbox_at(src, t):
-    from .inspect import analysis
+    from spotter.analyse.video import analysis
     an = analysis(src)
     if not an:
         return 0.5, 0.5, 0.3, 0.6
@@ -100,7 +103,7 @@ VIGNETTE = {"clean": 0.0, "film": 0.30, "moody": 0.40, "golden": 0.22}   # max c
 def finish_png(W, H, fade, vig, u, v):
     """One cached overlay: light top/bottom edge fades + a soft radial vignette centred on the athlete.
     Drawn by hand (ffmpeg's vignette turns far corners pure black when its centre is moved)."""
-    from . import config as C
+    from spotter.core import config as C
     key = f"fin_{W}x{H}_{fade:.2f}_{vig:.2f}_{u:.2f}_{v:.2f}.png"
     p = Path(C.CACHE).resolve() / key
     if not p.exists():

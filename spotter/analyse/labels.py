@@ -5,14 +5,14 @@ exercises (e.g. curls move only the arms), and let the planner enforce coverage.
 """
 import json
 from pathlib import Path
-
 import numpy as np
+from spotter.core import config as C
+from spotter.plan.candidates import arrays, candidate_at
 
-from . import activity as A
-from . import config as C
-from .candidates import arrays, candidate_at
 
 PATH = Path(C.OUTPUT) / "labels.json"
+
+
 AUTO = Path(C.OUTPUT) / "auto_labels.json"
 
 
@@ -53,8 +53,8 @@ def label_of(entries, src, t):
 
 def range_candidates(an, feats, src, e):
     """One candidate per real rep (frame-accurate, from motion.py); falls back to 2 s sampling."""
-    from .analyze import cache_dir
-    from .motion import analyze_range
+    from spotter.analyse.video import cache_dir
+    from spotter.analyse.reps import analyze_range
     a, dur = arrays(an), an["meta"]["duration"]
     lo, hi = max(e["t0"], 0.5), min(e["t1"], dur - 0.5)
     if hi - lo < 2:

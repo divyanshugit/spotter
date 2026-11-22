@@ -1,18 +1,23 @@
-"""edl.json → per-clip intermediates (one encode each) → stream-copy concat + music."""
+"""edl.json → per-clip intermediates (one encode each) → stream-copy concat + music.
+"""
 import hashlib
 import json
 import shutil
 from datetime import date
 from pathlib import Path
+from spotter.core import config as C
+from spotter.core.edl import cut_frames
+from spotter.edit.grade import base_filters
+from spotter.core.ff import ffmpeg
+from spotter.core.ff import probe
 
-from . import config as C
-from .edl import cut_frames
-from .grade import base_filters
-from .ff import ffmpeg
-from .probe import probe
 
 RENDER_VERSION = 10
+
+
 _meta = {}
+
+
 _has = {}
 
 
@@ -80,11 +85,11 @@ def filters(clip, edl, nframes, last, trf=None):
               f"fps={fps}"]
     else:
         f += [f"setpts=(PTS-STARTPTS)/{sp:g}", f"fps={fps}"]
-    from .fx import freeze_s, post_filters
+    from spotter.core.edl import freeze_s, post_filters
     if clip.get("fx"):
         clip["fx"]["freeze_s"] = freeze_s(clip, 60.0 / edl["music"]["bpm"])
         f += post_filters(clip, fps, ow, oh)
-    from .grade import finish
+    from spotter.edit.grade import finish
     # end on the beat: a short fade to black (music keeps its own 1.5 s decay)
     tail = ([f"fade=t=out:st={max(0, nframes / fps - 0.25):.3f}:d=0.25"] if last else []) + ["format=yuv420p"]
     return finish(",".join(f), g, ow, oh, subject_pos(clip, m, edl["format"])) + "," + ",".join(tail)
@@ -103,7 +108,7 @@ def render_clip(clip, edl, out, nframes, last, final, tmp, lead=0.0):
                                                         "-video_track_timescale", "15360", str(out)]
     if clip.get("text"):
         # Type that lives in the shot: lossless graded base → composite behind the athlete → one lossy encode.
-        from .typo import composite
+        from spotter.edit.titles import composite
         base = f"{tmp}/base{clip['id']:02d}.mkv"
         ffmpeg([*pre, "-an", "-vf", vf, "-frames:v", str(nframes), "-c:v", "ffv1", "-r", str(edl["fps"]), base])
         W, H = C.SIZES[edl["format"]]
@@ -115,7 +120,7 @@ def render_clip(clip, edl, out, nframes, last, final, tmp, lead=0.0):
 
 def clip_key(clip, edl, nframes, last, final):
     keys = ("source", "in", "out", "speed", "crop_center", "stabilize", "dim", "zoom", "peak", "text", "text_style", "text_ink", "ramp", "fx")
-    from .typo import TYPO_VERSION
+    from spotter.edit.titles import TYPO_VERSION
     blob = json.dumps([RENDER_VERSION, TYPO_VERSION if clip.get("text") else 0, {k: clip.get(k) for k in keys}, edl["format"], edl["fps"], edl["grade"],
                        nframes, last, final, edl.get("cut_offset", 0)])
     return hashlib.sha1(blob.encode()).hexdigest()[:10]

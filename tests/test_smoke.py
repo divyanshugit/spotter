@@ -4,9 +4,9 @@ import subprocess
 
 import pytest
 
-from spotter import config as C
-from spotter.ff import ffprobe, set_log
-from spotter.render import render
+from spotter.core import config as C
+from spotter.core.ff import ffprobe, set_log
+from spotter.edit.render import render
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 

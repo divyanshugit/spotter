@@ -1,8 +1,9 @@
-"""Fill the beat grid with candidates → edl dict (pure)."""
+"""Fill the beat grid with candidates → edl dict (pure).
+"""
 import numpy as np
+from spotter.core import config as C
+from spotter.core.edl import retime, set_inout
 
-from . import config as C
-from .edl import retime, set_inout
 
 HERO = ("hero", "final")
 
@@ -263,7 +264,7 @@ def punch_ins(clips):
 def plan(pool, music, fmt=C.FORMAT, fps=C.FPS, slowmo=C.SLOWMO_COUNT, acc=None, title=None):
     """1 music + workout analysis are inputs (pool, music window, acc = beat analyzer) →
     2 story: what each moment of the music needs → 3 plan: shots, speed, fx, words → edl."""
-    from . import story
+    from spotter.plan import story
     bl = 60.0 / music["bpm"]
     intro = int(round(min(C.INTRO_S, 0.15 * music["duration"]) / bl / 4)) * 4   # short edits: short intro
     max_clips = max(4, round(C.MAX_CLIPS * music["duration"] / 60))      # ~30 clips per minute of edit

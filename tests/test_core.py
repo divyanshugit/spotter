@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from spotter import activity as A
-from spotter import candidates as K
-from spotter import edl as E
-from spotter.music import choose_window
-from spotter.planner import pattern, plan
-from spotter.revise import set_clip, swap
+from spotter.analyse import pose as A
+from spotter.plan import candidates as K
+from spotter.core import edl as E
+from spotter.analyse.music import choose_window
+from spotter.plan.planner import pattern, plan
+from spotter.plan.revise import set_clip, swap
 
 
 def fake_pool(n=60, sources=3):
@@ -107,7 +107,7 @@ def test_cut_offset_keeps_total_and_shifts_cuts():
 
 
 def test_punch_in_on_same_angle_neighbours():
-    from spotter.planner import punch_ins
+    from spotter.plan.planner import punch_ins
     a = dict(source="v.mp4", size="medium", subject_h=0.6, zoom=1.0, why="")
     b = dict(a)
     punch_ins([a, b])
@@ -116,7 +116,7 @@ def test_punch_in_on_same_angle_neighbours():
 
 @pytest.mark.parametrize("fx", [{"freeze": 1}, {"rewind": True}, {"freeze": 1, "rewind": True}, {"punch": 0.4}])
 def test_fx_keep_timing(fx):
-    from spotter.edl import set_inout, source_span
+    from spotter.core.edl import set_inout, source_span
     edl, _ = make_edl()
     bl = E.beat_len(edl)
     c = edl["clips"][5]
@@ -127,7 +127,7 @@ def test_fx_keep_timing(fx):
 
 
 def test_sync_puts_drives_on_beats(monkeypatch):
-    from spotter import sync
+    from spotter.plan import sync
     bl = 0.4
     clip = dict(source="x", beats=4, speed=1.0, peak=10.0, bounds=[8.0, 14.0], limit=[0.0, 20.0],
                 **{"in": 9.93, "out": 9.93 + 1.6})
@@ -148,7 +148,7 @@ def _acc(n_beats, strong=()):
 
 
 def test_story_moves_cuts_onto_hits_but_never_the_drop():
-    from spotter.story import refine_cuts
+    from spotter.plan.story import refine_cuts
     slots = [(4, 1.0, "build"), (4, 1.0, "build"), (8, 0.5, "hero")]
     out = refine_cuts(slots, _acc(16, strong=(5,)), drop=8)
     assert [s[0] for s in out] == [5, 3, 8]                 # cut moved from beat 4 to the kick on beat 5
@@ -156,7 +156,7 @@ def test_story_moves_cuts_onto_hits_but_never_the_drop():
 
 
 def test_story_intents_title_payoff_and_tempo():
-    from spotter.story import intents
+    from spotter.plan.story import intents
     slots = [(8, 1.0, "intro"), (4, 1.0, "peak"), (8, 0.5, "hero"), (4, 1.0, "final")]
     acc = _acc(24, strong=range(8, 12))
     its = intents(slots, acc, drop=12)

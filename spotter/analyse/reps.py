@@ -7,19 +7,22 @@ begins, the frame of fastest drive (the "hit" an editor cuts to), and how hard t
 """
 import json
 import subprocess
-
 import numpy as np
 from scipy.signal import find_peaks, savgol_filter
+from spotter.core.ff import QUIET
 
-from .ff import QUIET
 
 JOINTS = {  # name: (a, b, c) → angle at b
     "hip": [(11, 23, 25), (12, 24, 26)],
     "elbow": [(11, 13, 15), (12, 14, 16)],
     "knee": [(23, 25, 27), (24, 26, 28)],
 }
+
+
 PRIMARY = {"deadlift": "hip", "bent-over row": "elbow", "rowing": "knee", "curl": "elbow", "row": "elbow",
            "farmers carry": "hipy"}
+
+
 WIDTH = 480
 
 
@@ -33,7 +36,7 @@ def _decode_pose(src, t0, t1, meta):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from .analyze import model_path
+    from spotter.analyse.video import model_path
     h = int(round(WIDTH * meta["height"] / meta["width"] / 2)) * 2
     fps = meta["fps"] or 30
     cmd = ["ffmpeg", *QUIET, "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", src, "-an",

@@ -1,19 +1,18 @@
-"""Per-video analysis at 10 fps on a 640 px copy, cached in .cache/<hash>/ (side effects live here)."""
+"""Per-video analysis at 10 fps on a 640 px copy, cached in .cache/<hash>/ (side effects live here).
+"""
 import hashlib
 import json
 import os
 import subprocess
 import urllib.request
 from pathlib import Path
-
 import cv2
 import numpy as np
-
-from . import activity as A
-from . import config as C
-from . import quality as Q
-from .ff import QUIET
-from .probe import probe
+from spotter.analyse import pose as A
+from spotter.core import config as C
+from spotter.analyse import quality as Q
+from spotter.core.ff import QUIET
+from spotter.core.ff import probe
 
 
 def file_hash(path):
@@ -123,3 +122,22 @@ def analyze_video(path, log=print):
     np.save(d / "pose.npy", feats)
     out.write_text(json.dumps(analysis))
     return analysis, feats
+
+
+_an = {}
+
+
+def analysis(src):
+    pass
+    if src not in _an:
+        p = cache_dir(src) / "analysis.json"
+        _an[src] = json.loads(p.read_text()) if p.exists() else None
+    return _an[src]
+
+
+def value_at(an, key, t0, t1=None):
+    fps, arr = an["sample_fps"], an[key]
+    i0 = int(max(0, t0) * fps)
+    i1 = int(max(t0, t1 or t0) * fps) + 1
+    seg = arr[i0:min(i1, len(arr))]
+    return float(np.mean(seg)) if seg else 0.0

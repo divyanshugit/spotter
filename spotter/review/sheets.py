@@ -4,94 +4,16 @@ check     → ≤30-line table of per-clip measurements + automatic flags
 timeline  → one PNG: music energy, beats, cuts, sections, per-clip effort
 strip N   → one PNG row: 6 frames across clip N with the detected pose drawn on
 """
-import json
 import tempfile
-from pathlib import Path
-
 import cv2
 import numpy as np
-
-from . import config as C
-from .edl import beat_len, cut_frames
-from .ff import ffmpeg
-from .render import crop_filter, meta
-
-_an = {}
+from spotter.core import config as C
+from spotter.analyse.video import analysis
+from spotter.core.edl import beat_len, cut_frames
+from spotter.core.ff import ffmpeg
+from spotter.edit.render import crop_filter, meta
 
 
-def analysis(src):
-    from .analyze import cache_dir
-    if src not in _an:
-        p = cache_dir(src) / "analysis.json"
-        _an[src] = json.loads(p.read_text()) if p.exists() else None
-    return _an[src]
-
-
-def _at(an, key, t0, t1=None):
-    fps, arr = an["sample_fps"], an[key]
-    i0 = int(max(0, t0) * fps)
-    i1 = int(max(t0, t1 or t0) * fps) + 1
-    seg = arr[i0:min(i1, len(arr))]
-    return float(np.mean(seg)) if seg else 0.0
-
-
-def measure(edl):
-    """Per-clip measurements + flags (pure reads of cached analysis)."""
-    bl, fps, rows = beat_len(edl), edl["fps"], []
-    cf = cut_frames(edl)
-    from .sync import edl_accents, score
-    acc = edl_accents(edl)                        # beat analyzer (cached per music window)
-    for c, (start, nf, _) in zip(edl["clips"], cf):
-        an = analysis(c["source"])
-        r = dict(id=c["id"], sec=c.get("section", ""), flags=[])
-        if an:
-            r["move_in"] = _at(an, "activity", c["in"], c["in"] + 0.2)       # moving at the cut?
-            r["effort"] = c.get("effort", 0)
-            r["h"] = _at(an, "bh", c["in"], c["out"])
-            cx, bw = _at(an, "cx", c["in"], c["out"]), _at(an, "bw", c["in"], c["out"])
-            r["edge"] = min(cx - bw / 2, 1 - cx - bw / 2)
-            r["luma"] = _at(an, "luma", c["in"], c["out"])
-            r["vis"] = _at(an, "visibility", c["in"], c["out"])
-            rep = c.get("rep")
-            if rep:                               # frame-accurate: where does the cut land in the rep?
-                r["entry"] = c["in"] - rep["start"]
-                if c["in"] > rep["drive"]:
-                    r["flags"].append("missed-drive")
-                elif r["entry"] < -0.6 and not c.get("ramp"):
-                    r["flags"].append("dead-lead-in")
-            elif r["move_in"] < 0.25:
-                r["flags"].append("static-cut")
-            if r["h"] * c.get("zoom", 1) < C.MIN_SUBJECT_H:
-                r["flags"].append("tiny")
-            if r["edge"] < 0.01:
-                r["flags"].append("edge")
-            if r["vis"] < C.MIN_VISIBILITY:
-                r["flags"].append("low-vis")
-        h, m, _, st = score(c, bl, acc=acc)
-        r["sync"] = f"{h}/{h + m}" if h + m else "-"
-        r["hit"] = st / max(h, 1)
-        if m > h and h + m >= 2:
-            r["flags"].append("off-beat")
-        r["beat_err"] = abs(start / fps - c["timeline_start"]) * fps          # frames off the beat grid
-        rows.append(r)
-    for a, b in zip(rows, rows[1:]):
-        if "luma" in a and "luma" in b and abs(a["luma"] - b["luma"]) > 35:
-            b["flags"].append("exposure-jump")
-    return rows
-
-
-def print_check(edl):
-    rows = measure(edl)
-    print(" #  section   entry  speed effort  h    edge  luma  beat±f sync  hit  flags   (entry = cut vs rep start, s)")
-    for r in rows:
-        c = edl["clips"][r["id"] - 1]
-        sp = "ramp" if c.get("ramp") else f"{c['speed']:g}x"
-        ent = f"{r['entry']:+.2f}" if "entry" in r else "  -  "
-        print(f"{r['id']:>2}  {r['sec'][:8]:<8} {ent:>6} {sp:>5} {r.get('effort', 0):6.2f} "
-              f"{r.get('h', 0):5.2f} {r.get('edge', 0):5.2f} {r.get('luma', 0):5.0f}  {r['beat_err']:5.1f}  {r['sync']:>4} {r.get('hit', 0):4.2f}  "
-              f"{','.join(r['flags']) or '-'}")
-    bad = sum(1 for r in rows if r["flags"])
-    print(f"{bad}/{len(rows)} clips flagged · cut offset {edl.get('cut_offset', 0)} frames")
 
 
 def timeline_png(edl, out, track=None):
@@ -135,7 +57,7 @@ def strip_png(edl, n, out, k=6, w=200):
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    from .analyze import model_path
+    from spotter.analyse.video import model_path
     c = edl["clips"][n - 1]
     ow, oh = C.SIZES[edl["format"]]
     h = int(w * oh / ow) // 2 * 2
@@ -167,7 +89,7 @@ def strip_png(edl, n, out, k=6, w=200):
 
 def sets_overview(vids, out, w=160):
     """One thumbnail per detected set across all videos (catalogue of what exercises exist)."""
-    from . import activity as A
+    from spotter.analyse import pose as A
     rows, thumbs = [], []
     for v in vids:
         an = analysis(v)
@@ -199,7 +121,7 @@ def scan_video(src, out, every=None, w=110, cols=12, max_tiles=72, start=0.0, en
     """Timestamped grid of one video (a frame every few seconds) so the editor can see what happens when."""
     import subprocess
 
-    from .ff import QUIET
+    from spotter.core.ff import QUIET
     m = meta(src)
     end = min(end or m["duration"], m["duration"])
     every = every or max(1.0, (end - start) / max_tiles)
@@ -225,7 +147,7 @@ def cut_sheet(edl, video, out, w=90):
     """Every cut as a pair: last frame before | first frame after (from the rendered montage)."""
     import subprocess
 
-    from .ff import QUIET
+    from spotter.core.ff import QUIET
     cf = cut_frames(edl)
     bounds = [s for s, _, _ in cf[1:]]
     ow, oh = C.SIZES[edl["format"]]
@@ -271,5 +193,38 @@ def labeled_sheet(entries, out, w=150):
     cols = min(10, len(tiles))
     tiles += [np.zeros_like(tiles[0])] * (-len(tiles) % cols)
     sheet = np.vstack([np.hstack(tiles[r:r + cols]) for r in range(0, len(tiles), cols)])
+    cv2.imwrite(str(out), sheet, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return out
+
+
+def thumb(clip, fmt, w=160):
+    ow, oh = C.SIZES[fmt]
+    h = int(w * oh / ow) // 2 * 2
+    t = clip.get("peak", (clip["in"] + clip["out"]) / 2)
+    t = min(max(t, clip["in"]), clip["out"])
+    with tempfile.TemporaryDirectory() as d:
+        p = f"{d}/t.png"
+        ffmpeg(["-ss", f"{t:.3f}", "-i", clip["source"], "-frames:v", "1",
+                "-vf", f"{crop_filter(clip, meta(clip['source']), fmt)},scale={w}:{h}", p])
+        img = cv2.imread(p)
+    return img if img is not None else np.zeros((h, w, 3), np.uint8)
+
+
+def contact_sheet(edl, out, ids=None, cols=10):
+    clips = [c for c in edl["clips"] if ids is None or c["id"] in ids][:30]
+    thumbs = [thumb(c, edl["format"]) for c in clips]
+    if not thumbs:
+        raise RuntimeError("no clips selected")
+    h, w = thumbs[0].shape[:2]
+    cols = min(cols, len(thumbs))
+    rows = -(-len(thumbs) // cols)
+    sheet = np.zeros((rows * h, cols * w, 3), np.uint8)
+    for k, (c, im) in enumerate(zip(clips, thumbs)):
+        im = cv2.resize(im, (w, h))
+        label = f"{c['id']}" + (" S" if c["speed"] < 1 else "")
+        for col, th in (((0, 0, 0), 4), ((255, 255, 255), 2)):
+            cv2.putText(im, label, (6, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.8, col, th, cv2.LINE_AA)
+        r, q = divmod(k, cols)
+        sheet[r * h:(r + 1) * h, q * w:(q + 1) * w] = im
     cv2.imwrite(str(out), sheet, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return out

@@ -1,14 +1,20 @@
-"""MediaPipe pose landmarks → activity, reps, visibility, sets (pure functions)."""
+"""MediaPipe pose landmarks → activity, reps, visibility, sets (pure functions).
+"""
 import warnings
-
 import numpy as np
 from scipy.signal import find_peaks
+from spotter.core import config as C
 
-from . import config as C
 
 SH, HIPS, WR = [11, 12], [23, 24], [15, 16]
+
+
 ACT = SH + HIPS + WR
+
+
 KEY = [11, 12, 23, 24, 25, 26, 27, 28, 15, 16]
+
+
 FEAT = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 
 

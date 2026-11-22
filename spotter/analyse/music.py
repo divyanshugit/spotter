@@ -1,4 +1,5 @@
-"""BPM, beats, downbeats, energy, drop detection (librosa) + 60 s window choice (pure)."""
+"""BPM, beats, downbeats, energy, drop detection (librosa) + 60 s window choice (pure).
+"""
 import numpy as np
 
 
@@ -65,7 +66,7 @@ def accents(path, start, beat, n_beats, sub=2):
 
     import librosa
 
-    from . import config as C
+    from spotter.core import config as C
     key = Path(C.CACHE) / f"accents_{sha1(f'{path}{start:.4f}{beat:.6f}{n_beats}{sub}'.encode()).hexdigest()[:12]}.json"
     if key.exists():
         return json.loads(key.read_text())

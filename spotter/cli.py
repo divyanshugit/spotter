@@ -1,14 +1,14 @@
-"""Entry point: analyze | plan | render | preview | run | summary | candidates | sheet | swap | set."""
+"""Entry point: analyze | plan | render | preview | run | summary | candidates | sheet | swap | set.
+"""
 import argparse
 import json
 import re
 import sys
 import time
 from pathlib import Path
-
-from . import config as C
-from . import edl as E
-from .ff import set_log
+from spotter.core import config as C
+from spotter.core import edl as E
+from spotter.core.ff import set_log
 
 
 def run_dir(new=False):
@@ -49,8 +49,8 @@ def notes_musts(vids):
 
 
 def build_pool(vids):
-    from .analyze import analyze_video, cache_dir
-    from .candidates import finalize, must_candidate, propose
+    from spotter.analyse.video import analyze_video, cache_dir
+    from spotter.plan.candidates import finalize, must_candidate, propose
     allc, data = [], {}
     for v in vids:
         an, feats = analyze_video(v)
@@ -59,7 +59,7 @@ def build_pool(vids):
         cp.write_text(json.dumps(cands))
         allc += cands
         data[v] = (an, feats)
-    from . import labels as L
+    from spotter.analyse import labels as L
     musts = [must_candidate(*data[v], v, t, allc) for v, t in notes_musts(vids)]
     entries = L.load()
     allc = L.apply(allc, entries, data)
@@ -67,8 +67,8 @@ def build_pool(vids):
 
 
 def music_track(path):
-    from .analyze import file_hash
-    from .music import analyze_track
+    from spotter.analyse.video import file_hash
+    from spotter.analyse.music import analyze_track
     p = Path(C.CACHE) / f"music_{file_hash(path)}.json"
     if p.exists():
         return json.loads(p.read_text())
@@ -84,9 +84,9 @@ def load_run():
 
 
 def save_run(d, edl, sync=True):
-    from .review import report
+    from spotter.review.report import report
     if sync:                                        # every save: drives land on the beat, not just the cuts
-        from .sync import apply
+        from spotter.plan.sync import apply
         for line in apply(edl):
             print(line)
     E.save(edl, d / "edl.json")
@@ -160,9 +160,9 @@ def cmd_analyze(a):
 
 
 def cmd_plan(a):
-    from .music import choose_window
-    from .planner import plan
-    from .review import contact_sheet
+    from spotter.analyse.music import choose_window
+    from spotter.plan.planner import plan
+    from spotter.review.sheets import contact_sheet
     vids, music = inputs()
     d = run_dir(new=True)
     pool = build_pool(vids)
@@ -172,11 +172,11 @@ def cmd_plan(a):
     if mw["duration"] < a.length - 2:
         print(f"note: track only allows {mw['duration']:.0f}s from there (asked {a.length:.0f}s); "
               "use --from-start or a longer track")
-    from .music import accents, beat_map
+    from spotter.analyse.music import accents
     bl = 60.0 / mw["bpm"]
     acc = accents(mw["file"], mw["start"], bl, mw["n_beats"])           # beat analyzer, before planning
     edl = plan(pool, mw, a.format, acc=acc, title=a.title)
-    from .revise import autofix
+    from spotter.plan.revise import autofix
     for line in autofix(edl, pool):                 # self-review: measured flags get fixed before you see it
         print("auto-fix:", line)
     save_run(d, edl)
@@ -186,7 +186,7 @@ def cmd_plan(a):
 
 
 def cmd_render(a):
-    from .render import render
+    from spotter.edit.render import render
     d, edl, _ = load_run()
     if getattr(a, "cut_offset", None) is not None:
         edl["cut_offset"] = a.cut_offset
@@ -220,13 +220,13 @@ def cmd_candidates(a):
 
 
 def cmd_sheet(a):
-    from .review import contact_sheet
+    from spotter.review.sheets import contact_sheet
     d, edl, _ = load_run()
     print(contact_sheet(edl, d / "contact_sheet.jpg", parse_range(a.clips)))
 
 
 def cmd_swap(a):
-    from .revise import swap
+    from spotter.plan.revise import swap
     d, edl, pool = load_run()
     at = None
     if a.at:
@@ -243,7 +243,7 @@ def cmd_swap(a):
 
 
 def cmd_set(a):
-    from .revise import set_clip
+    from spotter.plan.revise import set_clip
     d, edl, _ = load_run()
     changed = set_clip(edl, a.n, a.beats, a.speed, a.move, a.zoom, a.text, a.text_style, a.ramp, a.fx, a.text_ink, a.frame_y, a.absorb)
     save_run(d, edl)
@@ -251,8 +251,8 @@ def cmd_set(a):
 
 
 def cmd_beats(a):
-    from .music import beat_map
-    from .sync import edl_accents
+    from spotter.analyse.music import beat_map
+    from spotter.plan.sync import edl_accents
     _, edl, _ = load_run()
     m = edl["music"]
     print(f"{m['bpm']:.1f} BPM · drop at beat {m['drop_beat']} · K kick  S snare  X both  + accent  . quiet")
@@ -277,7 +277,7 @@ def cmd_use(a):
 
 
 def cmd_story(a):
-    from .story import lines
+    from spotter.plan.story import lines
     _, edl, _ = load_run()
     if not edl.get("story"):
         print("no story map in this run (planned before the story step); re-plan to get one")
@@ -292,26 +292,26 @@ def cmd_sync(a):
 
 
 def cmd_check(a):
-    from .inspect import print_check
+    from spotter.review.measure import print_check
     _, edl, _ = load_run()
     print_check(edl)
 
 
 def cmd_timeline(a):
-    from .inspect import timeline_png
+    from spotter.review.sheets import timeline_png
     d, edl, _ = load_run()
     _, music = inputs()
     print(timeline_png(edl, d / "timeline.png", music_track(music)))
 
 
 def cmd_strip(a):
-    from .inspect import strip_png
+    from spotter.review.sheets import strip_png
     d, edl, _ = load_run()
     print(strip_png(edl, a.n, d / f"strip_{a.n:02d}.jpg"))
 
 
 def cmd_sets(a):
-    from .inspect import sets_overview
+    from spotter.review.sheets import sets_overview
     d = run_dir()
     vids, _ = inputs()
     rows, out = sets_overview(vids, d / "sets.jpg")
@@ -332,7 +332,7 @@ def resolve_source(name, vids):
 
 def cmd_label(a):
     """label 7127@185-310 "farmers carry" (times in seconds or M:SS)."""
-    from . import labels as L
+    from spotter.analyse import labels as L
     vids, _ = inputs()
     src, _, rng = a.range.partition("@")
     t0, _, t1 = rng.partition("-")
@@ -342,7 +342,7 @@ def cmd_label(a):
 
 
 def cmd_scan(a):
-    from .inspect import scan_video
+    from spotter.review.sheets import scan_video
     d = run_dir()
     vids, _ = inputs()
     src = resolve_source(a.video, vids)
@@ -352,7 +352,7 @@ def cmd_scan(a):
 
 
 def cmd_cuts(a):
-    from .inspect import cut_sheet
+    from spotter.review.sheets import cut_sheet
     d, edl, _ = load_run()
     vids = sorted(d.glob("montage-*.mp4")) or [d / "preview.mp4"]
     print(cut_sheet(edl, vids[-1], d / "cuts.jpg"))
@@ -362,12 +362,11 @@ def cmd_exercises(a):
     """Auto-recognise exercise sets in every video → output/auto_labels.json + one verification sheet."""
     import warnings
 
-    import numpy as np
 
-    from . import labels as L
-    from .analyze import analyze_video
-    from .inspect import labeled_sheet
-    from .recognize import recognize
+    from spotter.analyse import labels as L
+    from spotter.analyse.video import analyze_video
+    from spotter.review.sheets import labeled_sheet
+    from spotter.analyse.exercises import recognize
     warnings.filterwarnings("ignore")
     d = run_dir(new=not Path(C.OUTPUT, "current").exists())
     vids, _ = inputs()
@@ -391,7 +390,7 @@ def cmd_exercises(a):
 
 
 def cmd_look(a):
-    from .grade import LOOKS
+    from spotter.edit.grade import LOOKS
     d, edl, _ = load_run()
     if a.name not in LOOKS:
         sys.exit(f"looks: {', '.join(LOOKS)}")
@@ -401,7 +400,7 @@ def cmd_look(a):
 
 
 def cmd_insert(a):
-    from .revise import insert, moment
+    from spotter.plan.revise import insert, moment
     d, edl, _ = load_run()
     vids, _ = inputs()
     src, _, rng = a.at.partition("@")

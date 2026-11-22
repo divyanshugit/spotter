@@ -1,10 +1,10 @@
-"""Segment proposal + scoring (pure). Candidates are windows inside sets, centred on rep peaks."""
+"""Segment proposal + scoring (pure). Candidates are windows inside sets, centred on rep peaks.
+"""
 import cv2
 import numpy as np
-
-from . import activity as A
-from . import config as C
-from . import quality as Q
+from spotter.analyse import pose as A
+from spotter.core import config as C
+from spotter.analyse import quality as Q
 
 
 def arrays(an):

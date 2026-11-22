@@ -1,7 +1,8 @@
-"""EDL revision commands: swap / set (edit edl in place, never re-analyze)."""
-from . import config as C
-from .edl import beat_len, retime, set_inout
-from .planner import make_clip
+"""EDL revision commands: swap / set (edit edl in place, never re-analyze).
+"""
+from spotter.core import config as C
+from spotter.core.edl import beat_len, retime, set_inout
+from spotter.plan.planner import make_clip
 
 
 def _clip(edl, n):
@@ -12,8 +13,8 @@ def _clip(edl, n):
 
 def moment(src, t0, t1, name="moment"):
     """A candidate for an exact source moment (e.g. the camera being switched off at the end)."""
-    from .analyze import analyze_video
-    from .candidates import arrays, candidate_at
+    from spotter.analyse.video import analyze_video
+    from spotter.plan.candidates import arrays, candidate_at
     an, feats = analyze_video(src)
     c = candidate_at(an, arrays(an), feats, src, (t0 + t1) / 2, (t0, t1))
     c.update(id="manual", exercise=name, t=t1, bounds=[t0, t1], rep=None, pin_end=t1)   # ends exactly at t1
@@ -110,7 +111,7 @@ FIXABLE = {"missed-drive", "dead-lead-in", "static-cut", "tiny", "edge", "low-vi
 
 def autofix(edl, pool, rounds=2):
     """Self-review: measure every clip; swap flagged ones for the best alternative. Returns change log."""
-    from .inspect import measure
+    from spotter.review.measure import measure
     log = []
     for _ in range(rounds):
         bad = [r for r in measure(edl) if FIXABLE & set(r["flags"])]
@@ -131,7 +132,7 @@ def autofix(edl, pool, rounds=2):
 
 def insert(edl, n, cand, beats, section=None):
     """Insert a clip at position n, taking its beats from the clip before it (timeline length unchanged)."""
-    from .planner import make_clip
+    from spotter.plan.planner import make_clip
     bl, clips = beat_len(edl), edl["clips"]
     if not 2 <= n <= len(clips) + 1:
         raise SystemExit(f"insert position must be 2–{len(clips) + 1}")
