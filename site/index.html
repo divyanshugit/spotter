@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<meta name="description" content="Spotter turns raw workout footage from any day into a beat-synced, cinematic montage, locally on your Mac.">
+<meta property="og:title" content="Spotter: your training, directed.">
+<meta property="og:description" content="Spotter turns raw workout footage from any day into a beat-synced, cinematic montage, locally on your Mac.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<style>
+/* Layout: one dark sheet, like a slate card — header, a five-step strip, two columns, a footer line. */
+:root {
+  --ink: #121214; --sheet: #18181B; --line: #2A2A2F; --bone: #EBDFCC; --mute: #9C9386; --ember: #FF5A2C;
+  --display: "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --ink: #F3EEE6; --sheet: #FBF8F3; --line: #DDD4C6; --bone: #1A1A1D; --mute: #6E665B; --ember: #E2461A; color-scheme: light } }
+:root[data-theme="light"] { --ink: #F3EEE6; --sheet: #FBF8F3; --line: #DDD4C6; --bone: #1A1A1D; --mute: #6E665B; --ember: #E2461A; color-scheme: light }
+* { box-sizing: border-box }
+body { background: var(--ink); color: var(--bone); font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px }
+.page { max-width: 960px; margin: 0 auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 20px; padding: clamp(20px, 4vw, 44px); display: grid; gap: 36px }
+header { display: flex; gap: 24px; align-items: center; flex-wrap: wrap }
+header img { width: 104px; height: 104px; flex: none }
+.name { font: 700 clamp(48px, 9vw, 84px)/0.9 var(--display); letter-spacing: 0.06em; margin: 0 }
+.tag { font: 500 18px/1.2 var(--display); letter-spacing: 0.28em; color: var(--mute); text-transform: uppercase; margin: 8px 0 0; padding-top: 8px; border-top: 3px solid var(--ember); display: inline-block }
+.lede { font-size: 19px; line-height: 1.5; max-width: 62ch; margin: 0; text-wrap: pretty }
+.lede b { color: var(--ember); font-weight: 600 }
+h2 { font: 700 15px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--mute); margin: 0 0 14px }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; counter-reset: s }
+.steps li { border-top: 2px solid var(--line); padding-top: 10px; counter-increment: s; min-width: 0 }
+.steps li::before { content: counter(s); font: 700 13px var(--mono); color: var(--ember) }
+.steps b { display: block; font: 700 22px/1.1 var(--display); letter-spacing: 0.04em; margin: 4px 0 6px }
+.steps span { font-size: 13.5px; color: var(--mute) }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px }
+.caps { display: grid; gap: 14px; margin: 0 }
+.caps div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; align-items: baseline }
+.caps dt { font: 700 20px var(--display); letter-spacing: 0.06em; text-transform: uppercase }
+.caps dd { margin: 0; font-size: 14px; color: var(--mute) }
+.caps dd i { font-style: normal; color: var(--bone) }
+pre { margin: 0; font: 13px/1.7 var(--mono); background: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; color: var(--bone) }
+pre .c { color: var(--mute) }
+.proof { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px }
+.proof div { border-left: 2px solid var(--ember); padding-left: 10px }
+.proof b { display: block; font: 700 28px/1 var(--display); font-variant-numeric: tabular-nums }
+.proof span { font-size: 12px; color: var(--mute) }
+.note { font-size: 14px; color: var(--mute); margin: 12px 0 0; max-width: 60ch }
+.status { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; padding: 0; list-style: none }
+.status li { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px }
+.status li.on { border-color: var(--ember); color: var(--ember) }
+footer { border-top: 1px solid var(--line); padding-top: 16px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--mute) }
+@media (max-width: 760px) {
+  .steps { grid-template-columns: 1fr 1fr } .cols { grid-template-columns: minmax(0, 1fr) } .proof { grid-template-columns: 1fr 1fr } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+PGRlZnM+CiAgPHJhZGlhbEdyYWRpZW50IGlkPSJib2R5IiBjeD0iNTAlIiBjeT0iNDUlIiByPSI2MCUiPgogICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMjYyNjJBIi8+PHN0b3Agb2Zmc2V0PSIwLjciIHN0b3AtY29sb3I9IiMxODE4MUIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRDBEMEYiLz4KICA8L3JhZGlhbEdyYWRpZW50PgogIDxsaW5lYXJHcmFkaWVudCBpZD0ic2hlZW4iIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0VCREZDQyIgc3RvcC1vcGFjaXR5PSIwIi8+PHN0b3Agb2Zmc2V0PSIwLjUiIHN0b3AtY29sb3I9IiNFQkRGQ0MiIHN0b3Atb3BhY2l0eT0iMC4yMiIvPgogICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRUJERkNDIiBzdG9wLW9wYWNpdHk9IjAiLz4KICA8L2xpbmVhckdyYWRpZW50Pgo8L2RlZnM+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMxMjEyMTQiLz48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNFQkRGQ0MiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBvcGFjaXR5PSIwLjI4Ij48cGF0aCBkPSJNNDQgMTEyIFY3MiBRNDQgNDQgNzIgNDQgSDExMiIvPjxwYXRoIGQ9Ik00MDAgNDQgSDQ0MCBRNDY4IDQ0IDQ2OCA3MiBWMTEyIi8+PHBhdGggZD0iTTQ2OCA0MDAgVjQ0MCBRNDY4IDQ2OCA0NDAgNDY4IEg0MDAiLz48cGF0aCBkPSJNMTEyIDQ2OCBINzIgUTQ0IDQ2OCA0NCA0NDAgVjQwMCIvPjwvZz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjE5NiIgZmlsbD0idXJsKCNib2R5KSIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTg2LjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFGMUYyMyIgc3Ryb2tlLXdpZHRoPSI5LjgiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjE2OC42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyQzJDMzEiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxNjIuNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMkMyQzMxIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTU2LjgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjE1MC45IiBmaWxsPSJub25lIiBzdHJva2U9IiMyQzJDMzEiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxNDUuMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMkMyQzMxIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTM5LjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjEzMy4zIiBmaWxsPSJub25lIiBzdHJva2U9IiMyQzJDMzEiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxMjcuNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMkMyQzMxIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTIxLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjExNS42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyQzJDMzEiIHN0cm9rZS13aWR0aD0iMS4yIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxMDkuOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMkMyQzMxIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTAzLjkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9Ijk4LjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjkyLjEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9Ijg2LjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJDMkMzMSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cmVjdCB4PSIyMjYuNiIgeT0iMTEyLjkiIHdpZHRoPSI1OC44IiBoZWlnaHQ9IjE1LjciIHJ4PSI3LjgiIHRyYW5zZm9ybT0icm90YXRlKDAgMjU2LjAgMTIwLjgpIiBmaWxsPSIjMEEwQTBCIi8+PHJlY3QgeD0iMTA5LjUiIHk9IjMxNS44IiB3aWR0aD0iNTguOCIgaGVpZ2h0PSIxNS43IiByeD0iNy44IiB0cmFuc2Zvcm09InJvdGF0ZSgtMTIwIDEzOC45IDMyMy42KSIgZmlsbD0iIzBBMEEwQiIvPjxyZWN0IHg9IjM0My43IiB5PSIzMTUuOCIgd2lkdGg9IjU4LjgiIGhlaWdodD0iMTUuNyIgcng9IjcuOCIgdHJhbnNmb3JtPSJyb3RhdGUoLTI0MCAzNzMuMSAzMjMuNikiIGZpbGw9IiMwQTBBMEIiLz48cG9seWxpbmUgcG9pbnRzPSIzNzcuNSwyNTYuMCAzNzcuNSwyNTcuMSAzNzcuNSwyNTguMSAzNzcuNSwyNTkuMiAzNzcuNSwyNjAuMiAzNzcuNCwyNjEuMyAzNzcuNCwyNjIuNCAzNzcuMywyNjMuNCAzNzcuMSwyNjQuNSAzNzcuMCwyNjUuNSAzNzYuOSwyNjYuNiAzNzYuOCwyNjcuNiAzNzYuOSwyNjguNyAzNzYuOSwyNjkuOCAzNzcuMSwyNzAuOSAzNzcuMSwyNzEuOSAzNzcuMCwyNzMuMCAzNzYuNiwyNzQuMCAzNzYuMCwyNzUuMCAzNzUuMywyNzYuMCAzNzQuNSwyNzYuOSAzNzQuMCwyNzcuOSAzNzMuOSwyNzguOSAzNzQuMiwyODAuMCAzNzQuOSwyODEuMyAzNzUuNywyODIuNSAzNzYuNSwyODMuOCAzNzYuNywyODUuMCAzNzYuMywyODYuMCAzNzUuMSwyODYuOCAzNzMuNCwyODcuNSAzNzEuNCwyODguMCAzNjkuOCwyODguNiAzNjguOSwyODkuNCAzNjguOSwyOTAuNSAzNjkuOSwyOTEuOSAzNzEuNiwyOTMuNiAzNzMuMywyOTUuMyAzNzQuNiwyOTYuOSAzNzUuMCwyOTguMSAzNzQuMSwyOTkuMCAzNzIuMSwyOTkuNCAzNjkuNCwyOTkuNSAzNjYuOCwyOTkuNiAzNjQuNywyOTkuOSAzNjMuNywzMDAuNiAzNjMuOSwzMDEuOCAzNjUuMiwzMDMuNSAzNjcuMCwzMDUuNCAzNjguOCwzMDcuNCAzNjkuOSwzMDkuMSAzNjkuOSwzMTAuMyAzNjguOCwzMTEuMCAzNjYuNywzMTEuMiAzNjQuMywzMTEuMiAzNjEuOSwzMTEuMiAzNjAuMiwzMTEuNCAzNTkuNCwzMTIuMiAzNTkuNSwzMTMuNCAzNjAuMywzMTUuMCAzNjEuMiwzMTYuOCAzNjIuMCwzMTguNCAzNjIuMywzMTkuOSAzNjEuOSwzMjAuOSAzNjAuOSwzMjEuNSAzNTkuNCwzMjEuOSAzNTcuOSwzMjIuMiAzNTYuNiwzMjIuNiAzNTUuNSwzMjMuMSAzNTQuOSwzMjQuMCAzNTQuNiwzMjUuMCAzNTQuNSwzMjYuMiAzNTQuMywzMjcuNCAzNTQuMCwzMjguNSAzNTMuNiwzMjkuNSAzNTIuOSwzMzAuNCAzNTIuMSwzMzEuMSAzNTEuMywzMzEuOCAzNTAuNCwzMzIuNSAzNDkuNywzMzMuMiAzNDkuMCwzMzQuMCAzNDguMywzMzQuOCAzNDcuNiwzMzUuNyAzNDcuMCwzMzYuNSAzNDYuMywzMzcuMyAzNDUuNiwzMzguMSAzNDQuOSwzMzguOSAzNDQuMiwzMzkuNyAzNDMuNCwzNDAuNCAzNDIuNywzNDEuMiAzNDEuOSwzNDEuOSAzNDEuMiwzNDIuNyAzNDAuNCwzNDMuNCAzMzkuNiwzNDQuMSAzMzguOSwzNDQuOSAzMzguMSwzNDUuNiAzMzcuMywzNDYuMyAzMzYuNSwzNDcuMCAzMzUuOCwzNDcuOCAzMzUuMCwzNDguNSAzMzQuMiwzNDkuMiAzMzMuNCwzNDkuOSAzMzIuNSwzNTAuNCAzMzEuNSwzNTAuOSAzMzAuNSwzNTEuNCAzMjkuNiwzNTEuOSAzMjguNywzNTIuNSAzMjguMCwzNTMuMyAzMjcuNCwzNTQuMyAzMjYuOSwzNTUuNCAzMjYuNCwzNTYuNSAzMjUuNywzNTcuNCAzMjQuOCwzNTcuOSAzMjMuNiwzNTguMSAzMjIuMiwzNTcuOSAzMjAuNywzNTcuNSAzMTkuMywzNTcuMyAzMTguMSwzNTcuNCAzMTcuMywzNTguMCAzMTYuOSwzNTkuNCAzMTYuOCwzNjEuMiAzMTYuNywzNjMuMyAzMTYuNCwzNjUuMCAzMTUuOCwzNjYuMSAzMTQuNywzNjYuMyAzMTMuMSwzNjUuNiAzMTEuMiwzNjQuMyAzMDkuMiwzNjIuOCAzMDcuNSwzNjEuNyAzMDYuMywzNjEuNSAzMDUuNiwzNjIuNCAzMDUuNCwzNjQuNCAzMDUuNCwzNjcuMCAzMDUuNCwzNjkuNyAzMDUuMiwzNzEuOCAzMDQuNCwzNzIuOSAzMDMuMSwzNzIuNyAzMDEuNCwzNzEuNCAyOTkuNSwzNjkuNCAyOTcuNywzNjcuNiAyOTYuMSwzNjYuMyAyOTUuMCwzNjYuMSAyOTQuMywzNjcuMiAyOTMuOSwzNjkuMSAyOTMuNiwzNzEuNiAyOTMuMiwzNzMuOSAyOTIuNSwzNzUuNSAyOTEuNiwzNzYuMiAyOTAuNCwzNzUuOCAyODguOSwzNzQuOCAyODcuNSwzNzMuNCAyODYuMCwzNzIuMiAyODQuOCwzNzEuNSAyODMuOCwzNzEuNiAyODIuOSwzNzIuMyAyODIuMSwzNzMuNSAyODEuMywzNzQuOSAyODAuNCwzNzYuMCAyNzkuNSwzNzYuNyAyNzguNCwzNzcuMCAyNzcuMywzNzYuOCAyNzYuMiwzNzYuNCAyNzUuMCwzNzYuMCAyNzMuOSwzNzUuOCAyNzIuOCwzNzUuNyAyNzEuOCwzNzUuOSAyNzAuOCwzNzYuMiAyNjkuNywzNzYuNSAyNjguNywzNzYuOSAyNjcuNywzNzcuMSAyNjYuNiwzNzcuMiAyNjUuNSwzNzcuMyAyNjQuNSwzNzcuMyAyNjMuNCwzNzcuMyAyNjIuNCwzNzcuNCAyNjEuMywzNzcuNCAyNjAuMiwzNzcuNCAyNTkuMiwzNzcuNSAyNTguMSwzNzcuNSAyNTcuMSwzNzcuNSAyNTYuMCwzNzcuNSAyNTQuOSwzNzcuNSAyNTMuOSwzNzcuNSAyNTIuOCwzNzcuNSAyNTEuOCwzNzcuNSAyNTAuNywzNzcuNCAyNDkuNiwzNzcuNCAyNDguNiwzNzcuMyAyNDcuNSwzNzcuMSAyNDYuNSwzNzcuMCAyNDUuNCwzNzYuOSAyNDQuNCwzNzYuOCAyNDMuMywzNzYuOSAyNDIuMiwzNzYuOSAyNDEuMSwzNzcuMSAyNDAuMSwzNzcuMSAyMzkuMCwzNzcuMCAyMzguMCwzNzYuNiAyMzcuMCwzNzYuMCAyMzYuMCwzNzUuMyAyMzUuMSwzNzQuNSAyMzQuMSwzNzQuMCAyMzMuMSwzNzMuOSAyMzIuMCwzNzQuMiAyMzAuNywzNzQuOSAyMjkuNSwzNzUuNyAyMjguMiwzNzYuNSAyMjcuMCwzNzYuNyAyMjYuMCwzNzYuMyAyMjUuMiwzNzUuMSAyMjQuNSwzNzMuNCAyMjQuMCwzNzEuNCAyMjMuNCwzNjkuOCAyMjIuNiwzNjguOSAyMjEuNSwzNjguOSAyMjAuMSwzNjkuOSAyMTguNCwzNzEuNiAyMTYuNywzNzMuMyAyMTUuMSwzNzQuNiAyMTMuOSwzNzUuMCAyMTMuMCwzNzQuMSAyMTIuNiwzNzIuMSAyMTIuNSwzNjkuNCAyMTIuNCwzNjYuOCAyMTIuMSwzNjQuNyAyMTEuNCwzNjMuNyAyMTAuMiwzNjMuOSAyMDguNSwzNjUuMiAyMDYuNiwzNjcuMCAyMDQuNiwzNjguOCAyMDIuOSwzNjkuOSAyMDEuNywzNjkuOSAyMDEuMCwzNjguOCAyMDAuOCwzNjYuNyAyMDAuOCwzNjQuMyAyMDAuOCwzNjEuOSAyMDAuNiwzNjAuMiAxOTkuOCwzNTkuNCAxOTguNiwzNTkuNSAxOTcuMCwzNjAuMyAxOTUuMiwzNjEuMiAxOTMuNiwzNjIuMCAxOTIuMSwzNjIuMyAxOTEuMSwzNjEuOSAxOTAuNSwzNjAuOSAxOTAuMSwzNTkuNCAxODkuOCwzNTcuOSAxODkuNCwzNTYuNiAxODguOSwzNTUuNSAxODguMCwzNTQuOSAxODcuMCwzNTQuNiAxODUuOCwzNTQuNSAxODQuNiwzNTQuMyAxODMuNSwzNTQuMCAxODIuNSwzNTMuNiAxODEuNiwzNTIuOSAxODAuOSwzNTIuMSAxODAuMiwzNTEuMyAxNzkuNSwzNTAuNCAxNzguOCwzNDkuNyAxNzguMCwzNDkuMCAxNzcuMiwzNDguMyAxNzYuMywzNDcuNiAxNzUuNSwzNDcuMCAxNzQuNywzNDYuMyAxNzMuOSwzNDUuNiAxNzMuMSwzNDQuOSAxNzIuMywzNDQuMiAxNzEuNiwzNDMuNCAxNzAuOCwzNDIuNyAxNzAuMSwzNDEuOSAxNjkuMywzNDEuMiAxNjguNiwzNDAuNCAxNjcuOSwzMzkuNiAxNjcuMSwzMzguOSAxNjYuNCwzMzguMSAxNjUuNywzMzcuMyAxNjUuMCwzMzYuNSAxNjQuMiwzMzUuOCAxNjMuNSwzMzUuMCAxNjIuOCwzMzQuMiAxNjIuMSwzMzMuNCAxNjEuNiwzMzIuNSAxNjEuMSwzMzEuNSAxNjAuNiwzMzAuNSAxNjAuMSwzMjkuNiAxNTkuNSwzMjguNyAxNTguNywzMjguMCAxNTcuNywzMjcuNCAxNTYuNiwzMjYuOSAxNTUuNSwzMjYuNCAxNTQuNiwzMjUuNyAxNTQuMSwzMjQuOCAxNTMuOSwzMjMuNiAxNTQuMSwzMjIuMiAxNTQuNSwzMjAuNyAxNTQuNywzMTkuMyAxNTQuNiwzMTguMSAxNTQuMCwzMTcuMyAxNTIuNiwzMTYuOSAxNTAuOCwzMTYuOCAxNDguNywzMTYuNyAxNDcuMCwzMTYuNCAxNDUuOSwzMTUuOCAxNDUuNywzMTQuNyAxNDYuNCwzMTMuMSAxNDcuNywzMTEuMiAxNDkuMiwzMDkuMiAxNTAuMywzMDcuNSAxNTAuNSwzMDYuMyAxNDkuNiwzMDUuNiAxNDcuNiwzMDUuNCAxNDUuMCwzMDUuNCAxNDIuMywzMDUuNCAxNDAuMiwzMDUuMiAxMzkuMSwzMDQuNCAxMzkuMywzMDMuMSAxNDAuNiwzMDEuNCAxNDIuNiwyOTkuNSAxNDQuNCwyOTcuNyAxNDUuNywyOTYuMSAxNDUuOSwyOTUuMCAxNDQuOCwyOTQuMyAxNDIuOSwyOTMuOSAxNDAuNCwyOTMuNiAxMzguMSwyOTMuMiAxMzYuNSwyOTIuNSAxMzUuOCwyOTEuNiAxMzYuMiwyOTAuNCAxMzcuMiwyODguOSAxMzguNiwyODcuNSAxMzkuOCwyODYuMCAxNDAuNSwyODQuOCAxNDAuNCwyODMuOCAxMzkuNywyODIuOSAxMzguNSwyODIuMSAxMzcuMSwyODEuMyAxMzYuMCwyODAuNCAxMzUuMywyNzkuNSAxMzUuMCwyNzguNCAxMzUuMiwyNzcuMyAxMzUuNiwyNzYuMiAxMzYuMCwyNzUuMCAxMzYuMiwyNzMuOSAxMzYuMywyNzIuOCAxMzYuMSwyNzEuOCAxMzUuOCwyNzAuOCAxMzUuNSwyNjkuNyAxMzUuMSwyNjguNyAxMzQuOSwyNjcuNyAxMzQuOCwyNjYuNiAxMzQuNywyNjUuNSAxMzQuNywyNjQuNSAxMzQuNywyNjMuNCAxMzQuNiwyNjIuNCAxMzQuNiwyNjEuMyAxMzQuNiwyNjAuMiAxMzQuNSwyNTkuMiAxMzQuNSwyNTguMSAxMzQuNSwyNTcuMSAxMzQuNSwyNTYuMCAxMzQuNSwyNTQuOSAxMzQuNSwyNTMuOSAxMzQuNSwyNTIuOCAxMzQuNSwyNTEuOCAxMzQuNiwyNTAuNyAxMzQuNiwyNDkuNiAxMzQuNywyNDguNiAxMzQuOSwyNDcuNSAxMzUuMCwyNDYuNSAxMzUuMSwyNDUuNCAxMzUuMiwyNDQuNCAxMzUuMSwyNDMuMyAxMzUuMSwyNDIuMiAxMzQuOSwyNDEuMSAxMzQuOSwyNDAuMSAxMzUuMCwyMzkuMCAxMzUuNCwyMzguMCAxMzYuMCwyMzcuMCAxMzYuNywyMzYuMCAxMzcuNSwyMzUuMSAxMzguMCwyMzQuMSAxMzguMSwyMzMuMSAxMzcuOCwyMzIuMCAxMzcuMSwyMzAuNyAxMzYuMywyMjkuNSAxMzUuNSwyMjguMiAxMzUuMywyMjcuMCAxMzUuNywyMjYuMCAxMzYuOSwyMjUuMiAxMzguNiwyMjQuNSAxNDAuNiwyMjQuMCAxNDIuMiwyMjMuNCAxNDMuMSwyMjIuNiAxNDMuMSwyMjEuNSAxNDIuMSwyMjAuMSAxNDAuNCwyMTguNCAxMzguNywyMTYuNyAxMzcuNCwyMTUuMSAxMzcuMCwyMTMuOSAxMzcuOSwyMTMuMCAxMzkuOSwyMTIuNiAxNDIuNiwyMTIuNSAxNDUuMiwyMTIuNCAxNDcuMywyMTIuMSAxNDguMywyMTEuNCAxNDguMSwyMTAuMiAxNDYuOCwyMDguNSAxNDUuMCwyMDYuNiAxNDMuMiwyMDQuNiAxNDIuMSwyMDIuOSAxNDIuMSwyMDEuNyAxNDMuMiwyMDEuMCAxNDUuMywyMDAuOCAxNDcuNywyMDAuOCAxNTAuMSwyMDAuOCAxNTEuOCwyMDAuNiAxNTIuNiwxOTkuOCAxNTIuNSwxOTguNiAxNTEuNywxOTcuMCAxNTAuOCwxOTUuMiAxNTAuMCwxOTMuNiAxNDkuNywxOTIuMSAxNTAuMSwxOTEuMSAxNTEuMSwxOTAuNSAxNTIuNiwxOTAuMSAxNTQuMSwxODkuOCAxNTUuNCwxODkuNCAxNTYuNSwxODguOSAxNTcuMSwxODguMCAxNTcuNCwxODcuMCAxNTcuNSwxODUuOCAxNTcuNywxODQuNiAxNTguMCwxODMuNSAxNTguNCwxODIuNSAxNTkuMSwxODEuNiAxNTkuOSwxODAuOSAxNjAuNywxODAuMiAxNjEuNiwxNzkuNSAxNjIuMywxNzguOCAxNjMuMCwxNzguMCAxNjMuNywxNzcuMiAxNjQuNCwxNzYuMyAxNjUuMCwxNzUuNSAxNjUuNywxNzQuNyAxNjYuNCwxNzMuOSAxNjcuMSwxNzMuMSAxNjcuOCwxNzIuMyAxNjguNiwxNzEuNiAxNjkuMywxNzAuOCAxNzAuMSwxNzAuMSAxNzAuOCwxNjkuMyAxNzEuNiwxNjguNiAxNzIuNCwxNjcuOSAxNzMuMSwxNjcuMSAxNzMuOSwxNjYuNCAxNzQuNywxNjUuNyAxNzUuNSwxNjUuMCAxNzYuMiwxNjQuMiAxNzcuMCwxNjMuNSAxNzcuOCwxNjIuOCAxNzguNiwxNjIuMSAxNzkuNSwxNjEuNiAxODAuNSwxNjEuMSAxODEuNSwxNjAuNiAxODIuNCwxNjAuMSAxODMuMywxNTkuNSAxODQuMCwxNTguNyAxODQuNiwxNTcuNyAxODUuMSwxNTYuNiAxODUuNiwxNTUuNSAxODYuMywxNTQuNiAxODcuMiwxNTQuMSAxODguNCwxNTMuOSAxODkuOCwxNTQuMSAxOTEuMywxNTQuNSAxOTIuNywxNTQuNyAxOTMuOSwxNTQuNiAxOTQuNywxNTQuMCAxOTUuMSwxNTIuNiAxOTUuMiwxNTAuOCAxOTUuMywxNDguNyAxOTUuNiwxNDcuMCAxOTYuMiwxNDUuOSAxOTcuMywxNDUuNyAxOTguOSwxNDYuNCAyMDAuOCwxNDcuNyAyMDIuOCwxNDkuMiAyMDQuNSwxNTAuMyAyMDUuNywxNTAuNSAyMDYuNCwxNDkuNiAyMDYuNiwxNDcuNiAyMDYuNiwxNDUuMCAyMDYuNiwxNDIuMyAyMDYuOCwxNDAuMiAyMDcuNiwxMzkuMSAyMDguOSwxMzkuMyAyMTAuNiwxNDAuNiAyMTIuNSwxNDIuNiAyMTQuMywxNDQuNCAyMTUuOSwxNDUuNyAyMTcuMCwxNDUuOSAyMTcuNywxNDQuOCAyMTguMSwxNDIuOSAyMTguNCwxNDAuNCAyMTguOCwxMzguMSAyMTkuNSwxMzYuNSAyMjAuNCwxMzUuOCAyMjEuNiwxMzYuMiAyMjMuMSwxMzcuMiAyMjQuNSwxMzguNiAyMjYuMCwxMzkuOCAyMjcuMiwxNDAuNSAyMjguMiwxNDAuNCAyMjkuMSwxMzkuNyAyMjkuOSwxMzguNSAyMzAuNywxMzcuMSAyMzEuNiwxMzYuMCAyMzIuNSwxMzUuMyAyMzMuNiwxMzUuMCAyMzQuNywxMzUuMiAyMzUuOCwxMzUuNiAyMzcuMCwxMzYuMCAyMzguMSwxMzYuMiAyMzkuMiwxMzYuMyAyNDAuMiwxMzYuMSAyNDEuMiwxMzUuOCAyNDIuMywxMzUuNSAyNDMuMywxMzUuMSAyNDQuMywxMzQuOSAyNDUuNCwxMzQuOCAyNDYuNSwxMzQuNyAyNDcuNSwxMzQuNyAyNDguNiwxMzQuNyAyNDkuNiwxMzQuNiAyNTAuNywxMzQuNiAyNTEuOCwxMzQuNiAyNTIuOCwxMzQuNSAyNTMuOSwxMzQuNSAyNTQuOSwxMzQuNSAyNTYuMCwxMzQuNSAyNTcuMSwxMzQuNSAyNTguMSwxMzQuNSAyNTkuMiwxMzQuNSAyNjAuMiwxMzQuNSAyNjEuMywxMzQuNiAyNjIuNCwxMzQuNiAyNjMuNCwxMzQuNyAyNjQuNSwxMzQuOSAyNjUuNSwxMzUuMCAyNjYuNiwxMzUuMSAyNjcuNiwxMzUuMiAyNjguNywxMzUuMSAyNjkuOCwxMzUuMSAyNzAuOSwxMzQuOSAyNzEuOSwxMzQuOSAyNzMuMCwxMzUuMCAyNzQuMCwxMzUuNCAyNzUuMCwxMzYuMCAyNzYuMCwxMzYuNyAyNzYuOSwxMzcuNSAyNzcuOSwxMzguMCAyNzguOSwxMzguMSAyODAuMCwxMzcuOCAyODEuMywxMzcuMSAyODIuNSwxMzYuMyAyODMuOCwxMzUuNSAyODUuMCwxMzUuMyAyODYuMCwxMzUuNyAyODYuOCwxMzYuOSAyODcuNSwxMzguNiAyODguMCwxNDAuNiAyODguNiwxNDIuMiAyODkuNCwxNDMuMSAyOTAuNSwxNDMuMSAyOTEuOSwxNDIuMSAyOTMuNiwxNDAuNCAyOTUuMywxMzguNyAyOTYuOSwxMzcuNCAyOTguMSwxMzcuMCAyOTkuMCwxMzcuOSAyOTkuNCwxMzkuOSAyOTkuNSwxNDIuNiAyOTkuNiwxNDUuMiAyOTkuOSwxNDcuMyAzMDAuNiwxNDguMyAzMDEuOCwxNDguMSAzMDMuNSwxNDYuOCAzMDUuNCwxNDUuMCAzMDcuNCwxNDMuMiAzMDkuMSwxNDIuMSAzMTAuMywxNDIuMSAzMTEuMCwxNDMuMiAzMTEuMiwxNDUuMyAzMTEuMiwxNDcuNyAzMTEuMiwxNTAuMSAzMTEuNCwxNTEuOCAzMTIuMiwxNTIuNiAzMTMuNCwxNTIuNSAzMTUuMCwxNTEuNyAzMTYuOCwxNTAuOCAzMTguNCwxNTAuMCAzMTkuOSwxNDkuNyAzMjAuOSwxNTAuMSAzMjEuNSwxNTEuMSAzMjEuOSwxNTIuNiAzMjIuMiwxNTQuMSAzMjIuNiwxNTUuNCAzMjMuMSwxNTYuNSAzMjQuMCwxNTcuMSAzMjUuMCwxNTcuNCAzMjYuMiwxNTcuNSAzMjcuNCwxNTcuNyAzMjguNSwxNTguMCAzMjkuNSwxNTguNCAzMzAuNCwxNTkuMSAzMzEuMSwxNTkuOSAzMzEuOCwxNjAuNyAzMzIuNSwxNjEuNiAzMzMuMiwxNjIuMyAzMzQuMCwxNjMuMCAzMzQuOCwxNjMuNyAzMzUuNywxNjQuNCAzMzYuNSwxNjUuMCAzMzcuMywxNjUuNyAzMzguMSwxNjYuNCAzMzguOSwxNjcuMSAzMzkuNywxNjcuOCAzNDAuNCwxNjguNiAzNDEuMiwxNjkuMyAzNDEuOSwxNzAuMSAzNDIuNywxNzAuOCAzNDMuNCwxNzEuNiAzNDQuMSwxNzIuNCAzNDQuOSwxNzMuMSAzNDUuNiwxNzMuOSAzNDYuMywxNzQuNyAzNDcuMCwxNzUuNSAzNDcuOCwxNzYuMiAzNDguNSwxNzcuMCAzNDkuMiwxNzcuOCAzNDkuOSwxNzguNiAzNTAuNCwxNzkuNSAzNTAuOSwxODAuNSAzNTEuNCwxODEuNSAzNTEuOSwxODIuNCAzNTIuNSwxODMuMyAzNTMuMywxODQuMCAzNTQuMywxODQuNiAzNTUuNCwxODUuMSAzNTYuNSwxODUuNiAzNTcuNCwxODYuMyAzNTcuOSwxODcuMiAzNTguMSwxODguNCAzNTcuOSwxODkuOCAzNTcuNSwxOTEuMyAzNTcuMywxOTIuNyAzNTcuNCwxOTMuOSAzNTguMCwxOTQuNyAzNTkuNCwxOTUuMSAzNjEuMiwxOTUuMiAzNjMuMywxOTUuMyAzNjUuMCwxOTUuNiAzNjYuMSwxOTYuMiAzNjYuMywxOTcuMyAzNjUuNiwxOTguOSAzNjQuMywyMDAuOCAzNjIuOCwyMDIuOCAzNjEuNywyMDQuNSAzNjEuNSwyMDUuNyAzNjIuNCwyMDYuNCAzNjQuNCwyMDYuNiAzNjcuMCwyMDYuNiAzNjkuNywyMDYuNiAzNzEuOCwyMDYuOCAzNzIuOSwyMDcuNiAzNzIuNywyMDguOSAzNzEuNCwyMTAuNiAzNjkuNCwyMTIuNSAzNjcuNiwyMTQuMyAzNjYuMywyMTUuOSAzNjYuMSwyMTcuMCAzNjcuMiwyMTcuNyAzNjkuMSwyMTguMSAzNzEuNiwyMTguNCAzNzMuOSwyMTguOCAzNzUuNSwyMTkuNSAzNzYuMiwyMjAuNCAzNzUuOCwyMjEuNiAzNzQuOCwyMjMuMSAzNzMuNCwyMjQuNSAzNzIuMiwyMjYuMCAzNzEuNSwyMjcuMiAzNzEuNiwyMjguMiAzNzIuMywyMjkuMSAzNzMuNSwyMjkuOSAzNzQuOSwyMzAuNyAzNzYuMCwyMzEuNiAzNzYuNywyMzIuNSAzNzcuMCwyMzMuNiAzNzYuOCwyMzQuNyAzNzYuNCwyMzUuOCAzNzYuMCwyMzcuMCAzNzUuOCwyMzguMSAzNzUuNywyMzkuMiAzNzUuOSwyNDAuMiAzNzYuMiwyNDEuMiAzNzYuNSwyNDIuMyAzNzYuOSwyNDMuMyAzNzcuMSwyNDQuMyAzNzcuMiwyNDUuNCAzNzcuMywyNDYuNSAzNzcuMywyNDcuNSAzNzcuMywyNDguNiAzNzcuNCwyNDkuNiAzNzcuNCwyNTAuNyAzNzcuNCwyNTEuOCAzNzcuNSwyNTIuOCAzNzcuNSwyNTMuOSAzNzcuNSwyNTQuOSAzNzcuNSwyNTYuMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRUJERkNDIiBzdHJva2Utd2lkdGg9IjIuMiIgb3BhY2l0eT0iMC41NSIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iNzAuNTYiIGZpbGw9IiNGRjVBMkMiLz48cGF0aCBkPSJNOS4yNzQ0MDY0IDAuMFYtNC42MzcyMDMySDAuMzkzNzI0OFYtOC44MzY5MzQ0TDYuODI0NTYzMiAtMzEuMTQ4MDA2NEgxMS41NDkyNjA4TDQuODU1OTM5MiAtOC44MzY5MzQ0SDkuMjc0NDA2NFYtMTcuNzE3NjE2SDEzLjczNjYyMDhWLTguODM2OTM0NEgxNS44ODAyMzM2Vi00LjYzNzIwMzJIMTMuNzM2NjIwOFYwLjBaIE0zMy4wNjA1MTIgLTMxLjE0ODAwNjRWLTI2Ljk0ODI3NTJIMjQuMjIzNTc3NjAwMDAwMDAyVi0xOC41NDg4MTI4UTI0LjgzNjAzODQgLTE5LjE2MTI3MzYgMjUuNzk4NDc2OCAtMTkuNTc2ODcyUTI2Ljc2MDkxNTIgLTE5Ljk5MjQ3MDQgMjcuOTQyMDg5NjAwMDAwMDAzIC0xOS45OTI0NzA0UTMwLjIxNjk0NCAtMTkuOTkyNDcwNCAzMS42Mzg3MjggLTE4LjYxNDQzMzU5OTk5OTk5OFEzMy4wNjA1MTIgLTE3LjIzNjM5NjggMzMuMDYwNTEyIC0xNC40ODAzMjMyVi02LjQzMDgzODRRMzMuMDYwNTEyIC00Ljg1NTkzOTIgMzIuNTEzNjcyIC0zLjYzMTAxNzZRMzEuOTY2ODMyMDAwMDAwMDA0IC0yLjQwNjA5NiAzMS4wNDgxNDA4MDAwMDAwMDIgLTEuNTMxMTUyUTMwLjEyOTQ0OTYgLTAuNjU2MjA4IDI4LjkyNjQwMTYwMDAwMDAwMiAtMC4xOTY4NjI0UTI3LjcyMzM1MzYwMDAwMDAwMyAwLjI2MjQ4MzIgMjYuNDEwOTM3NjAwMDAwMDA0IDAuMjYyNDgzMlEyNS4wOTg1MjE2IDAuMjYyNDgzMiAyMy44OTU0NzM2MDAwMDAwMDMgLTAuMTk2ODYyNFEyMi42OTI0MjU2IC0wLjY1NjIwOCAyMS43NzM3MzQ0MDAwMDAwMDIgLTEuNTMxMTUyUTIwLjg1NTA0MzIgLTIuNDA2MDk2IDIwLjMwODIwMzIgLTMuNjMxMDE3NlExOS43NjEzNjMyIC00Ljg1NTkzOTIgMTkuNzYxMzYzMiAtNi40MzA4Mzg0Vi03Ljc0MzI1NDRIMjQuMjIzNTc3NjAwMDAwMDAyVi02LjYwNTgyNzJRMjQuMjIzNTc3NjAwMDAwMDAyIC01LjQ2ODQgMjQuODU3OTEyMDAwMDAwMDAyIC00LjgzNDA2NTYwMDAwMDAwMVEyNS40OTIyNDY0MDAwMDAwMDMgLTQuMTk5NzMxMiAyNi40OTg0MzIgLTQuMTk5NzMxMlEyNy41MDQ2MTc2MDAwMDAwMDMgLTQuMTk5NzMxMiAyOC4wNTE0NTc2MDAwMDAwMDMgLTQuODEyMTkyUTI4LjU5ODI5NzYwMDAwMDAwMiAtNS40MjQ2NTI4IDI4LjU5ODI5NzYwMDAwMDAwMiAtNi41MTgzMzI4Vi0xMy44MjQxMTUyUTI4LjU5ODI5NzYwMDAwMDAwMiAtMTQuNzQyODA2NCAyOC4wMDc3MTA0IC0xNS4zOTkwMTQ0UTI3LjQxNzEyMzIgLTE2LjA1NTIyMjQgMjYuNDk4NDMyIC0xNi4wNTUyMjI0UTI1LjkyOTcxODQwMDAwMDAwMiAtMTYuMDU1MjIyNCAyNS41MzU5OTM2MDAwMDAwMDUgLTE1Ljg1ODM2MDAwMDAwMDAwMVEyNS4xNDIyNjg4MDAwMDAwMDQgLTE1LjY2MTQ5NzYgMjQuODc5Nzg1NiAtMTUuMzk5MDE0NFEyNC42MTczMDI0IC0xNS4xMzY1MzEyIDI0LjQ4NjA2MDggLTE0LjgzMDMwMDhRMjQuMjY3MzI0OCAtMTQuNDM2NTc2IDI0LjIyMzU3NzYwMDAwMDAwMiAtMTQuMzQ5MDgxNkgyMC4yODYzMjk2MDAwMDAwMDJWLTMxLjE0ODAwNjRaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyMzguNyAyNDEuOSkiIGZpbGw9IiMxMjEyMTQiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNzUuOCIgcj0iOC44IiBmaWxsPSIjMEEwQTBCIi8+PGxpbmUgeDE9IjI1Ni4wIiB5MT0iNTQuMCIgeDI9IjI1Ni4wIiB5Mj0iODcuNCIgc3Ryb2tlPSIjRkY1QTJDIiBzdHJva2Utd2lkdGg9IjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNDQuMCAzOC4wIEwyNjguMCAzOC4wIEwyNTYuMCA1NC4wIFoiIGZpbGw9IiNGRjVBMkMiLz48L3N2Zz4K" alt="Spotter mark: a 45 lb plate pressed as a 45 rpm record">
+    <div>
+      <h1 class="name">SPOTTER</h1>
+      <p class="tag">Your training, directed.</p>
+    </div>
+  </header>
+
+  <p class="lede">Drop in the raw phone footage from <b>any workout day</b> and a track you like. Spotter watches every rep, listens to every beat, and cuts a cinematic montage where your hardest rep lands on the drop. It runs entirely on your Mac with free tools, and Claude acts as your editor.</p>
+
+  <section>
+    <h2>How an edit gets made</h2>
+    <ol class="steps">
+      <li><b>Analyse</b><span>Pose on every frame, sets named from your own labels, frame-accurate reps. Beats, drop, kicks and snares in the music.</span></li>
+      <li><b>Make sense</b><span>A story map reads each bar of music and decides what the shot needs: cut point, intensity, tempo, effect, words.</span></li>
+      <li><b>Plan</b><span>Picks a shot per slot. Hero rep on the drop, slow-mo for grinders, fast rowing on busy drums, one rewind with a reason.</span></li>
+      <li><b>Edit</b><span>Exposed for the athlete, graded like film, titles composited behind you, one encode per clip, music at −14 LUFS.</span></li>
+      <li><b>Review</b><span>Measures every clip and fixes flags. Sync re-times each rep so its drive hits a real kick or snare.</span></li>
+    </ol>
+  </section>
+
+  <div class="cols">
+    <section>
+      <h2>What it can do</h2>
+      <dl class="caps">
+        <div><dt>Sees</dt><dd>Tracks your body, recognises any exercise you've labelled once, counts reps, finds the <i>grinder</i>, says "unknown" instead of guessing.</dd></div>
+        <div><dt>Listens</dt><dd>Tempo, downbeats, the drop, and the strength of every kick and snare at each half-beat.</dd></div>
+        <div><dt>Directs</dt><dd>Speed ramps, slow-mo, freeze, rewind, punch-ins. Every cut on the beat, every drive on a hit.</dd></div>
+        <div><dt>Finishes</dt><dd>Athlete-first colour, film grain, titles that live in the shot, a montage file ready to post.</dd></div>
+      </dl>
+    </section>
+    <section>
+      <h2>How you use it</h2>
+<pre><span class="c"># in Claude Code</span>
+/spotter make a 20s edit from Sunday
+/spotter the curl feels out of place
+/spotter final render
+
+<span class="c"># or straight from the terminal</span>
+uv run spotter plan --length 20 \
+  --title "Here's to|Sunday/Slowburn"
+uv run spotter render --final</pre>
+      <p class="note">Every revision is a short command (swap a clip, move a beat, change the look) and only the clips that changed are re-rendered.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>First film: Sunday Slowburn</h2>
+    <p class="note" style="margin:0">Deadlifts at two weights, bent-over rows, the rowing machine, a farmer's-carry cold open and a ski-erg flash, cut to "Cradles".</p>
+    <div class="proof">
+      <div><b>20 s</b><span>12 clips from 5 videos</span></div>
+      <div><b>149.5</b><span>BPM, drop at 9.6 s</span></div>
+      <div><b>0.94</b><span>hit strength under the hero lift</span></div>
+      <div><b>0</b><span>cuts off the beat grid</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>In progress: world-class detection</h2>
+    <p class="note" style="margin:0">Two Claude agents are rebuilding detection: one plans and reviews, one builds, and every change is scored against a 14-point harness on real and synthetic footage. Round 1 removed fragmented sets and tightened drive timing to about one frame. Round 2 adds 3D body landmarks so camera angle stops mattering.</p>
+    <ul class="status">
+      <li class="on">Sets: 1 per real set</li>
+      <li class="on">Drive timing: ~1 frame</li>
+      <li>3D landmarks: building</li>
+      <li>Truth file: awaiting review</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>Local only · ffmpeg · MediaPipe · librosa · OpenCV · Python 3.12 via uv</span>
+    <span>No cloud, no uploads, no AI-generated video</span>
+  </footer>
+</main>
+</body>
+</html>

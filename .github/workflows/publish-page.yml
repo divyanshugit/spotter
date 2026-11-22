@@ -1,0 +1,19 @@
+# When the Spotter page changes, ask dvynsh.org to rebuild (it fetches site/ from this repo).
+name: Publish page
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "assets/mark.svg"]
+  workflow_dispatch:
+
+jobs:
+  notify-site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the site deploy
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}   # fine-grained PAT: divyanshugit.github.io, Contents: read & write
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/divyanshugit/divyanshugit.github.io/dispatches \
+            -d '{"event_type":"spotter-updated"}'
